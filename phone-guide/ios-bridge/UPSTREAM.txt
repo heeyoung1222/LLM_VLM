@@ -1,0 +1,3 @@
+BTHIDKit from https://github.com/jqssun/darwin-bt-remote commit e64cae983b8816e7e2f067e79025ffc49faf7e2d; author jqssun; AGPL-3.0 LICENSE in vendor/LICENSE. App integration distributed under same license.
+
+Modified HIDPeripheral.swift: add sendIfReady notification-acceptance API for cancellable relative chunks (2026-11-21).

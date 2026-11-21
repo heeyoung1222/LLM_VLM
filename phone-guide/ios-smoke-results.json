@@ -1,0 +1,82 @@
+{
+  "fixtures": "synthetic; not actual iPhone/Kakao screenshots",
+  "results": [
+    {
+      "name": "profile-edit",
+      "expected": "point",
+      "actual": {
+        "mode": "point",
+        "box": [
+          66,
+          208,
+          446,
+          280
+        ],
+        "text": "‘프로필 편집’을 눌러주세요.",
+        "step": "point:프로필 편집"
+      },
+      "passed": true,
+      "seconds": 3.957
+    },
+    {
+      "name": "choose-photo",
+      "expected": "wait",
+      "actual": {
+        "mode": "wait",
+        "text": "원하는 사진을 고르세요. 고르실 때까지 기다릴게요.",
+        "step": "wait:photo"
+      },
+      "passed": true,
+      "seconds": 0.814
+    },
+    {
+      "name": "duplicate",
+      "expected": "unclear",
+      "actual": {
+        "mode": "unclear",
+        "text": "화면을 확인하기 어려워요. 잠시 기다려주세요.",
+        "step": ""
+      },
+      "passed": true,
+      "seconds": 0.76
+    },
+    {
+      "name": "blur",
+      "expected": "unclear",
+      "actual": {
+        "mode": "unclear",
+        "text": "화면을 확인하기 어려워요. 잠시 기다려주세요.",
+        "step": ""
+      },
+      "passed": true,
+      "seconds": 0.71
+    },
+    {
+      "name": "crop",
+      "expected": "unclear",
+      "actual": {
+        "mode": "unclear",
+        "text": "화면을 확인하기 어려워요. 잠시 기다려주세요.",
+        "step": ""
+      },
+      "passed": true,
+      "seconds": 6.894
+    },
+    {
+      "name": "wait-no-exit",
+      "expected": "wait",
+      "actual": {
+        "mode": "wait",
+        "text": "원하는 사진을 고르세요. 고르실 때까지 기다릴게요.",
+        "step": "wait:photo"
+      },
+      "passed": true,
+      "seconds": 0.745
+    }
+  ],
+  "available_models": [
+    "qwen3.5:2b",
+    "qwen3.5:0.8b"
+  ],
+  "status": "completed"
+}

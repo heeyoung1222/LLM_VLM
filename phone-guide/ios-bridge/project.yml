@@ -1,0 +1,22 @@
+name: PhoneGuideBridge
+options:
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  BTHIDKit:
+    path: vendor/BTHIDKit
+targets:
+  PhoneGuideBridge:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.phoneguide.bridge
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - package: BTHIDKit

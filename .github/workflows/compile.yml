@@ -1,0 +1,39 @@
+# Copy deliberately into a dedicated GitHub repository's .github/workflows/.
+# This checks compilation only. No real relay tokens belong in this workflow.
+name: Compile iPhone prototypes
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install project generator
+        run: brew install xcodegen
+      - name: Compile capture with inactive example configuration
+        working-directory: phone-guide/ios-capture
+        run: |
+          cp Private.example.xcconfig Private.xcconfig
+          bash build-unsigned.sh
+      - name: Compile pointer bridge
+        working-directory: phone-guide/ios-bridge
+        run: |
+          xcodegen generate
+          xcodebuild -project PhoneGuideBridge.xcodeproj -scheme PhoneGuideBridge -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir -p build/package/Payload
+          ditto build/Build/Products/Release-iphoneos/PhoneGuideBridge.app build/package/Payload/PhoneGuideBridge.app
+          (cd build/package && zip -qr ../PhoneGuideBridge-unsigned.ipa Payload)
+      - name: Run portable Swift contract tests
+        working-directory: phone-guide/ios-bridge
+        run: swiftc Sources/Command.swift Tests/ContractTests.swift -o /tmp/bridge-contract && /tmp/bridge-contract
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-prototypes-NOT-installed
+          retention-days: 1
+          path: |
+            phone-guide/ios-capture/build/PhoneGuideCapture-unsigned.ipa
+            phone-guide/ios-bridge/build/PhoneGuideBridge-unsigned.ipa
+# Capture is built with inactive placeholders only. Configure its unsigned IPA
+# locally before signing; never put live relay tokens into public artifacts.

@@ -1,0 +1,222 @@
+"""Loopback/mocked analysis tests; never claims physical iPhone validation."""
+import base64
+import io
+import json
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+from PIL import Image
+from iphone_relay import RelayServer
+from iphone_relay_state import RelayState
+
+
+def settled(state):
+    deadline = time.monotonic() + 2
+    while state.running and time.monotonic() < deadline:
+        time.sleep(.005)
+    if state.running:
+        raise AssertionError('analysis did not finish')
+    return state.current()
+
+
+class StateTests(unittest.TestCase):
+    def test_modes_and_no_click(self):
+        cases = [({'mode': 'point', 'box': [100, 200, 300, 400]}, 'move', [200, 300]),
+                 ({'mode': 'wait', 'box': [0, 0, 100, 100]}, 'wait', None),
+                 ({'mode': 'unclear'}, 'clear', None),
+                 ({'mode': 'done'}, 'clear', None),
+                 ({'mode': 'click', 'box': [0, 0, 100, 100]}, 'clear', None),
+                 ({'mode': 'point', 'box': [True, 0, 100, 100]}, 'clear', None),
+                 ({'mode': 'point', 'box': [900, 0, 100, 100]}, 'clear', None)]
+        for result, action, target in cases:
+            with self.subTest(result=result):
+                state = RelayState(lambda *args: dict(result, text='test'))
+                state.submit(1, '프사', b'image')
+                command = settled(state)
+                self.assertEqual((command['action'], command['target']), (action, target))
+                self.assertEqual(set(command), {'v', 'command_id', 'frame_id', 'expires_at', 'action', 'target', 'text'})
+
+    def test_expiry_and_ack(self):
+        now = [100.]
+        state = RelayState(lambda *a: {'mode': 'point', 'box': [0, 0, 100, 100]}, clock=lambda: now[0], ttl=8)
+        state.submit(1, '프사', b'image')
+        command = settled(state)
+        self.assertTrue(state.ack(command['command_id']))
+        now[0] = 109
+        self.assertFalse(state.ack(command['command_id']))
+        expired = state.current()
+        self.assertEqual((expired['action'], expired['target']), ('clear', None))
+        self.assertNotEqual(expired['command_id'], command['command_id'])
+
+    def test_late_model_cannot_move_on_new_frame(self):
+        started, release = threading.Event(), threading.Event()
+        def analyze(*args):
+            started.set()
+            release.wait(2)
+            if args[2] == b'new':
+                return {'mode': 'wait', 'text': '새 화면 선택 대기'}
+            return {'mode': 'point', 'box': [0, 0, 100, 100]}
+        state = RelayState(analyze)
+        state.submit(1, '프사', b'old')
+        self.assertTrue(started.wait(1))
+        self.assertFalse(state.submit(2, '프사', b'new'))
+        release.set()
+        command = settled(state)
+        self.assertEqual((command['frame_id'], command['action']), (2, 'wait'))
+        with self.assertRaises(ValueError):
+            state.submit(2, '프사', b'new')
+
+    def test_provider_failure_clears(self):
+        def fail(*args):
+            raise RuntimeError('offline')
+        state = RelayState(fail)
+        state.submit(1, '프사', b'image')
+        self.assertEqual(settled(state)['action'], 'clear')
+
+    def test_identical_frames_allow_delayed_analysis_to_arrive(self):
+        started, release = threading.Event(), threading.Event()
+        calls = []
+        def analyze(*args):
+            calls.append(args)
+            started.set()
+            release.wait(2)
+            return {'mode': 'point', 'box': [100, 200, 300, 400]}
+        state = RelayState(analyze)
+        state.submit(1, '프사', 'same-jpeg-base64')
+        self.assertTrue(started.wait(1))
+        for frame_id in range(2, 6):
+            state.submit(frame_id, '프사', 'same-jpeg-base64')
+        release.set()
+        command = settled(state)
+        self.assertEqual((command['frame_id'], command['action'], command['target']), (5, 'move', [200, 300]))
+        self.assertEqual(len(calls), 1)
+
+    def test_same_pixels_changed_goal_cannot_reuse_old_result(self):
+        started, release = threading.Event(), threading.Event()
+        def analyze(*args):
+            started.set()
+            release.wait(2)
+            if args[0] == '배경화면':
+                return {'mode': 'wait', 'text': '새 목표 선택 대기'}
+            return {'mode': 'point', 'box': [0, 0, 100, 100]}
+        state = RelayState(analyze)
+        state.submit(1, '프사', 'same-jpeg')
+        self.assertTrue(started.wait(1))
+        state.submit(2, '배경화면', 'same-jpeg')
+        release.set()
+        self.assertEqual(settled(state)['action'], 'wait')
+
+    def test_identical_stream_does_not_extend_analysis_ttl(self):
+        started, release = threading.Event(), threading.Event()
+        now = [100.]
+        def analyze(*args):
+            started.set()
+            release.wait(2)
+            return {'mode': 'point', 'box': [0, 0, 100, 100]}
+        state = RelayState(analyze, clock=lambda: now[0], ttl=8)
+        state.submit(1, '프사', 'same-jpeg')
+        self.assertTrue(started.wait(1))
+        now[0] = 107
+        state.submit(2, '프사', 'same-jpeg')
+        now[0] = 108
+        release.set()
+        command = settled(state)
+        self.assertEqual((command['action'], command['target']), ('clear', None))
+
+
+class HTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.source, self.bridge = 's' * 32, 'b' * 32
+        self.server = RelayServer(('127.0.0.1', 0), self.source, self.bridge,
+                                  analyzer=lambda *a: {'mode': 'wait', 'text': '사진을 고르세요.'})
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = 'http://127.0.0.1:' + str(self.server.server_port)
+        image = io.BytesIO()
+        Image.new('RGB', (120, 240), 'white').save(image, 'JPEG')
+        self.payload = {'frame_id': 1, 'goal': '프사', 'image': base64.b64encode(image.getvalue()).decode()}
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(2)
+
+    def request(self, path, token=None, data=None):
+        headers = {'Content-Type': 'application/json'}
+        if token:
+            headers['Authorization'] = 'Bearer ' + token
+        request = urllib.request.Request(self.base + path, headers=headers,
+                                         data=None if data is None else json.dumps(data).encode())
+        try:
+            response = urllib.request.urlopen(request, timeout=3)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            return response.code, json.load(response)
+
+    def test_role_separation(self):
+        for token in (None, self.bridge):
+            self.assertEqual(self.request('/frame', token, self.payload)[0], 401)
+        self.assertEqual(self.request('/command', self.source)[0], 401)
+        self.assertEqual(self.request('/ack', self.source, {'command_id': 'x'})[0], 401)
+
+    def test_flow_stale_invalid_and_no_click_endpoint(self):
+        self.assertEqual(self.request('/frame', self.source, self.payload)[0], 202)
+        settled(self.server.state)
+        status, command = self.request('/command', self.bridge)
+        self.assertEqual((status, command['action'], command['target']), (200, 'wait', None))
+        self.assertEqual(self.request('/ack', self.bridge, {'command_id': command['command_id']})[0], 200)
+        self.assertEqual(self.request('/ack', self.bridge, {'command_id': 'wrong'})[0], 409)
+        self.assertEqual(self.request('/frame', self.source, self.payload)[0], 409)
+        self.assertEqual(self.request('/frame', self.source, dict(self.payload, frame_id=2, image='bad'))[0], 400)
+        self.assertEqual(self.request('/click', self.bridge, {})[0], 404)
+        self.assertEqual(self.request('/tap', self.bridge, {})[0], 404)
+
+    def test_goal_status_stop_roles_and_resume(self):
+        self.assertEqual(self.request('/health')[0], 200)
+        self.assertEqual(self.request('/status', self.source)[0], 401)
+        self.assertEqual(self.request('/goal', self.source, {'goal': '프사'})[0], 401)
+        self.assertEqual(self.request('/goal', self.bridge, {'goal': '송금'})[0], 400)
+        self.assertEqual(self.request('/goal', self.bridge, {'goal': '프사'})[0], 200)
+        self.assertTrue(self.request('/status', self.bridge)[1]['active'])
+        self.assertEqual(self.request('/stop', None, {})[0], 401)
+        self.assertEqual(self.request('/stop', self.source, {})[0], 200)
+        self.assertFalse(self.request('/status', self.bridge)[1]['active'])
+        self.assertEqual(self.request('/frame', self.source, self.payload)[0], 409)
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'clear')
+        self.assertEqual(self.request('/goal', self.bridge, {'goal': '프사'})[0], 200)
+        self.assertEqual(self.request('/frame', self.source, dict(self.payload, frame_id=2))[0], 202)
+        settled(self.server.state)
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'wait')
+
+    def test_stop_discards_inflight_point(self):
+        started, release = threading.Event(), threading.Event()
+        def analyze(*args):
+            started.set()
+            release.wait(2)
+            return {'mode': 'point', 'box': [0, 0, 100, 100]}
+        self.server.state.analyzer = analyze
+        self.assertEqual(self.request('/frame', self.source, self.payload)[0], 202)
+        self.assertTrue(started.wait(1))
+        self.assertEqual(self.request('/stop', self.bridge, {})[0], 200)
+        release.set()
+        self.assertEqual(settled(self.server.state)['action'], 'clear')
+        self.assertFalse(self.request('/status', self.bridge)[1]['active'])
+
+    def test_malformed_parallel_requests_cannot_corrupt_state(self):
+        from concurrent.futures import ThreadPoolExecutor
+        bad = [dict(self.payload, frame_id=None), dict(self.payload, frame_id=True),
+               dict(self.payload, frame_id=-1), dict(self.payload, goal=[]),
+               dict(self.payload, image='not-jpeg'), {}]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda data: self.request('/frame', self.source, data)[0], bad))
+        self.assertEqual(results, [400] * len(bad))
+        self.assertEqual(self.request('/frame', self.source, self.payload)[0], 202)
+        self.assertEqual(settled(self.server.state)['action'], 'wait')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,4 @@
+// Copy to Private.xcconfig and use private, source-role credentials.
+// Xcode interprets // as a comment, hence $() below preserves the HTTPS URL.
+RELAY_FRAME_URL = https:/$()/YOUR-HTTPS-HOST/frame
+RELAY_SOURCE_TOKEN = REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS

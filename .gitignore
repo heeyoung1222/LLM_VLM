@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+Private.xcconfig
+GeneratedBroadcast-Info.plist
+*.xcodeproj/
+build/
+*.ipa
+.env
+*.sqlite3

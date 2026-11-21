@@ -1,0 +1,5 @@
+Private.xcconfig
+GeneratedBroadcast-Info.plist
+*.xcodeproj/
+build/
+*.ipa

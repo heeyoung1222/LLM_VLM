@@ -1,0 +1,146 @@
+"""In-memory exact-image generations; screenshots are never persisted."""
+import hashlib
+import threading
+import time
+import uuid
+
+
+class RelayState:
+    def __init__(self, analyzer, *, ttl=8, clock=time.time):
+        self.analyzer = analyzer
+        self.ttl = ttl
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.frame_id = -1
+        self.previous = ''
+        self.running = False
+        self.acked = None
+        self.digest = None
+        self.generation = 0
+        self.last_seen = 0
+        self.pending = None
+        self.active = True
+        self.goal = None
+        self.analysis_ms = None
+        self.command = self._command('clear', None, '화면 연결을 기다리고 있어요.')
+
+    def _command(self, action, target, text):
+        return {'v': 1, 'command_id': uuid.uuid4().hex, 'frame_id': self.frame_id,
+                'expires_at': self.clock() + self.ttl, 'action': action,
+                'target': target, 'text': text}
+
+    def submit(self, frame_id, goal, image):
+        # Goal and pixels are checked under one lock so /goal cannot race a frame.
+        with self.lock:
+            if not self.active:
+                raise ValueError('session stopped')
+            goal = self.goal or goal
+            payload = image.encode() if isinstance(image, str) else bytes(image)
+            digest = hashlib.sha256(goal.encode() + b'\0' + payload).digest()
+            if frame_id <= self.frame_id:
+                raise ValueError('stale frame')
+            self.frame_id = frame_id
+            self.last_seen = self.clock()
+            if digest == self.digest:
+                self.command['frame_id'] = frame_id
+                self.command['expires_at'] = self.last_seen + self.ttl
+                if self.running or self.command['action'] in ('move', 'wait'):
+                    return False
+            else:
+                self.digest = digest
+                self.generation += 1
+                self.command = self._command('clear', None, '새 화면을 확인하고 있어요.')
+            self.pending = (self.generation, goal, image, self.previous)
+            if self.running:
+                return False
+            self.running = True
+        threading.Thread(target=self._analyze, daemon=True).start()
+        return True
+
+    def _analyze(self):
+        while True:
+            with self.lock:
+                item = self.pending
+                self.pending = None
+                if item is None:
+                    self.running = False
+                    return
+            generation, goal, image, previous = item
+            item = None
+            started = self.clock()
+            try:
+                result = self.analyzer(goal, previous, image)
+            except Exception:
+                result = {'mode': 'unclear', 'text': '화면 분석에 연결하지 못했어요.'}
+            finally:
+                image = None
+            with self.lock:
+                if generation != self.generation or not self.active:
+                    continue
+                now = self.clock()
+                self.analysis_ms = min(120000, max(0, round((now - started) * 1000)))
+                # Continuous identical frames refresh source freshness, but never
+                # extend the eight-second budget of an individual model call.
+                if now - started >= self.ttl or now - self.last_seen >= self.ttl:
+                    self.command = self._command('clear', None, '분석 안내가 만료됐어요. 새 화면을 보내 주세요.')
+                    continue
+                result = result if isinstance(result, dict) else {}
+                mode, text = result.get('mode'), result.get('text')
+                if not isinstance(text, str) or not text.strip() or len(text) > 500:
+                    text = '누를 위치가 확실하지 않아요.'
+                action, target = ('wait' if mode == 'wait' else 'clear'), None
+                box = result.get('box')
+                if (mode == 'point' and isinstance(box, list) and len(box) == 4
+                        and all(type(v) is int and 0 <= v <= 1000 for v in box)
+                        and box[0] < box[2] and box[1] < box[3]):
+                    action = 'move'
+                    target = [(box[0] + box[2]) // 2, (box[1] + box[3]) // 2]
+                self.previous = str(result.get('step', ''))[:100]
+                self.command = self._command(action, target, text)
+                self.command['expires_at'] = min(now + self.ttl, self.last_seen + self.ttl)
+
+    def current(self):
+        with self.lock:
+            if self.clock() >= self.command['expires_at']:
+                self.command = self._command('clear', None, '안내가 만료됐어요. 새 화면을 기다려 주세요.')
+            return dict(self.command)
+
+    def ack(self, command_id):
+        with self.lock:
+            if command_id != self.command['command_id'] or self.clock() >= self.command['expires_at']:
+                return False
+            self.acked = command_id
+            return True
+
+    def set_goal(self, goal):
+        if not isinstance(goal, str) or not 0 < len(goal.strip()) <= 200:
+            raise ValueError('invalid goal')
+        if not any(word in goal for word in ('프로필', '프사')):
+            raise ValueError('unsupported goal')
+        with self.lock:
+            self.goal = '카카오톡 프로필 사진 바꾸기'
+            self.active = True
+            self.generation += 1
+            self.digest = None
+            self.pending = None
+            self.previous = ''
+            self.command = self._command('clear', None, '카카오톡에서 내 프로필을 열어 주세요.')
+            return self.goal
+
+    def stop(self):
+        with self.lock:
+            self.active = False
+            self.generation += 1
+            self.digest = None
+            self.pending = None
+            self.previous = ''
+            self.command = self._command('clear', None, '안내를 끝냈어요.')
+
+    def status(self):
+        with self.lock:
+            age = None if self.frame_id < 0 else min(86400000, max(0, round((self.clock() - self.last_seen) * 1000)))
+            return {'active': self.active, 'goal': self.goal,
+                    'frame_id': self.frame_id, 'analyzing': self.running,
+                    'server_time': self.clock(), 'source_age_ms': age,
+                    'analysis_ms': self.analysis_ms,
+                    'ack_received': self.acked == self.command['command_id']}
