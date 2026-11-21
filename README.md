@@ -19,3 +19,9 @@ Actions의 Compile iPhone prototypes를 수동 실행합니다. 비공개 저장
 ## Windows 검사
 
 Python에 Pillow, rapidocr, onnxruntime을 설치한 뒤 phone-guide 폴더에서 python -m unittest test_iphone_relay.py test_ios_guidance.py test_configure_capture_ipa.py test_guide_contract.py 를 실행합니다. 모의·계약 테스트는 실제 iPhone 또는 VLM 정확도 검증과 다릅니다.
+
+## 확인한 빌드 결과
+
+2026-11-21 GitHub Actions [첫 실행](https://github.com/heeyoung1222/LLM_VLM/actions/runs/44915547705)에서 두 iOS 앱 컴파일, Swift 계약 검사, unsigned IPA 생성이 통과했습니다. 방송 extension 포함도 확인했습니다. 무료 서명·설치·실제 카카오톡 자동 안내는 아직 검증하지 않았습니다.
+
+이 계정의 무료 잔여 계산량과 Actions 초과 지출 $0 차단을 화면에서 확인한 후 실행했습니다. 설정은 변경하지 않았습니다.
