@@ -108,6 +108,22 @@ class IOSGuidanceTests(unittest.TestCase):
         self.assertEqual(ios.get_diagnostics()['reason'], 'model_timeout')
         self.assertNotIn('private', str(ios.get_diagnostics()))
 
+    def test_current_top_edit_layout_accepts_chat_icon_ocr_prefix(self):
+        labels = [('프로필 편집', [567, 73, 794, 115]),
+                  ('ㅇ 나와의 채팅', [135, 652, 409, 693]),
+                  ('새게시물', [665, 652, 851, 693])]
+        with patch.object(ios, 'recognize', return_value=labels), patch.object(ios, 'infer_raw') as model:
+            result = ios.analyze_ios('프사', '', 'fixture')
+            self.assertEqual(result['box'], labels[0][1])
+            self.assertEqual(len(result['visual_anchors']), 3)
+            model.assert_not_called()
+        self.assertEqual(ios.get_diagnostics()['reason'], 'profile_top_edit_layout')
+        # A chat message or wrong row must not establish the actual control set.
+        for changed in [labels[:2], labels + [labels[0]],
+                        [labels[0], ('ㅇ 나와의 채팅', [135, 250, 409, 290]), labels[2]]]:
+            with self.subTest(labels=changed):
+                self.assertNotIn('box', self.evaluate({}, changed))
+
     def test_picker_visual_anchors_are_real_valid_unique_boxes(self):
         labels = [('사진 선택', (100, 60, 400, 120)), ('최근 항목', (100, 150, 400, 220))]
         result = self.evaluate({}, labels)

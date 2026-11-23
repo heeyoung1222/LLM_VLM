@@ -1,5 +1,6 @@
 """Conservative real-iOS adapter; no Android screen matching rules are used."""
 import os
+import re
 import threading
 from model_guidance import infer_raw
 from screen_text import recognize, BLOCKED_PROMPTS
@@ -24,6 +25,11 @@ def _valid_box(box):
     return (isinstance(box, (list, tuple)) and len(box) == 4
             and all(type(v) is int and 0 <= v <= 1000 for v in box)
             and 12 <= box[2] - box[0] < 760 and 12 <= box[3] - box[1] < 380)
+
+
+def _self_chat_label(text):
+    # The outlined chat icon may be recognized as a leading Korean ㅇ or circle.
+    return re.fullmatch(r'[ㅇ○◯◎O0o]*나와의채팅', text.replace(' ', '')) is not None
 UNCLEAR = {"mode": "unclear", "text": "화면을 확인하기 어려워요. 잠시 기다려주세요.", "step": ""}
 ROUTE = (
     "실제 iPhone 카카오톡에서 내 프로필 사진 변경. "
@@ -93,7 +99,8 @@ def _analyze_ios(goal, previous, image):
             result['visual_anchors'] = picker_anchors
         return result
     edits = [box for text, box in labels if text.replace(' ', '') == '프로필편집']
-    chats = [box for text, box in labels if text.replace(' ', '') == '나와의채팅']
+    chats = [box for text, box in labels if _self_chat_label(text)]
+    posts = [box for text, box in labels if text.replace(' ', '') == '새게시물']
     explicit_profile = any(text in ('카카오톡내프로필', '내프로필') for text in texts)
     # Actual Kakao self-profile has a bottom action row without a title. Two
     # unique, separate, horizontally aligned action labels are required; neither
@@ -102,7 +109,15 @@ def _analyze_ios(goal, previous, image):
                   and _valid_box(chats[0]) and min(edits[0][1], chats[0][1]) >= 450
                   and abs((edits[0][1] + edits[0][3]) - (chats[0][1] + chats[0][3])) <= 160
                   and (edits[0][2] <= chats[0][0] or chats[0][2] <= edits[0][0]))
-    own_profile = (explicit_profile and len(chats) == 1) or action_row
+    # Current Kakao layout: edit at top-right, personal chat and new-post actions
+    # in a separate lower row. All coordinates come from OCR, never constants.
+    current_layout = (len(edits) == len(chats) == len(posts) == 1
+                      and all(_valid_box(box) for box in (edits[0], chats[0], posts[0]))
+                      and edits[0][0] >= 450 and edits[0][3] <= 250
+                      and chats[0][1] >= 400 and posts[0][1] >= 400
+                      and chats[0][2] <= posts[0][0]
+                      and abs((chats[0][1] + chats[0][3]) - (posts[0][1] + posts[0][3])) <= 100)
+    own_profile = (explicit_profile and len(chats) == 1) or action_row or current_layout
     _diagnose(edit=bool(edits), self_chat=bool(chats), explicit_profile=explicit_profile,
               reason="no_fastpath")
     if len(edits) > 1:
@@ -111,10 +126,12 @@ def _analyze_ios(goal, previous, image):
     if own_profile and len(edits) == 1 and previous != 'wait:photo':
         box = edits[0]
         if _valid_box(box):
-            _diagnose(reason="profile_action_row" if action_row else "explicit_profile")
+            _diagnose(reason="profile_top_edit_layout" if current_layout else "profile_action_row" if action_row else "explicit_profile")
             result = {'mode': 'point', 'box': list(box), 'text': '‘프로필 편집’을 눌러주세요.', 'step': 'point:프로필 편집'}
             if len(chats) == 1 and _valid_box(chats[0]):
                 result['visual_anchors'] = [list(box), list(chats[0])]
+                if current_layout:
+                    result['visual_anchors'].append(list(posts[0]))
             return result
     try:
         _diagnose(model_called=True, reason="model_fallback")

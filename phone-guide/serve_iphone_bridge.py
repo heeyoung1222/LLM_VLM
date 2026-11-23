@@ -10,7 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ipa', type=Path, default=Path(__file__).parent / 'build/ios-run-44915793539/PhoneGuideBridge-unsigned.ipa')
     parser.add_argument('--port', type=int, default=8784)
-    parser.add_argument('--download-name', choices=['PhoneGuideBridge.ipa', 'PhoneGuideCapture.ipa', 'PhoneGuideCapture-Fixed.ipa'], default='PhoneGuideBridge.ipa')
+    parser.add_argument('--download-name', choices=['PhoneGuideBridge.ipa', 'PhoneGuideCapture.ipa', 'PhoneGuideCapture-Fixed.ipa', 'PhoneGuideCapture-Update.ipa'], default='PhoneGuideBridge.ipa')
     parser.add_argument('--minutes', type=int, choices=range(1, 61), default=60)
     args = parser.parse_args()
     payload = args.ipa.read_bytes()
