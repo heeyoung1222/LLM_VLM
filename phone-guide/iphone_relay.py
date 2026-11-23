@@ -20,6 +20,23 @@ def analyze_frame(goal, previous, image):
     return analyze_ios(goal, previous, image)
 
 
+def warmup_ocr():
+    """Load OCR in the serving process before starting the frame-expiry clock."""
+    import base64
+    import io
+    from PIL import Image, ImageDraw, ImageFont
+    from screen_text import recognize
+
+    canvas = Image.new('RGB', (480, 240), 'white')
+    draw = ImageDraw.Draw(canvas)
+    font_path = os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts', 'arial.ttf')
+    font = ImageFont.truetype(font_path, 32) if os.path.isfile(font_path) else ImageFont.load_default()
+    draw.text((30, 70), 'Phone Guide 123', fill='black', font=font)
+    output = io.BytesIO()
+    canvas.save(output, format='JPEG')
+    recognize(base64.b64encode(output.getvalue()).decode('ascii'))
+
+
 class RelayServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -147,8 +164,11 @@ def main():
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8783)
     args = parser.parse_args()
+    print('Preparing local OCR before accepting phone screens...', flush=True)
+    warmup_ocr()
     server = RelayServer((args.host, args.port), os.environ.get('IPHONE_SOURCE_TOKEN', ''),
                          os.environ.get('IPHONE_BRIDGE_TOKEN', ''))
+    print('iPhone relay ready; waiting for phone screen sharing.', flush=True)
     try:
         server.serve_forever()
     finally:

@@ -25,3 +25,7 @@ Python에 Pillow, rapidocr, onnxruntime을 설치한 뒤 phone-guide 폴더에�
 2026-11-21 GitHub Actions [첫 실행](https://github.com/heeyoung1222/LLM_VLM/actions/runs/44915547705)에서 두 iOS 앱 컴파일, Swift 계약 검사, unsigned IPA 생성이 통과했습니다. 방송 extension 포함도 확인했습니다. 무료 서명·설치·실제 카카오톡 자동 안내는 아직 검증하지 않았습니다.
 
 이 계정의 무료 잔여 계산량과 Actions 초과 지출 $0 차단을 화면에서 확인한 후 실행했습니다. 설정은 변경하지 않았습니다.
+
+## 2026-11-23 설치 전 준비
+
+AltServer 사용자 폴더 설치, 공식 Apple 설치 파일 서명·해시, unsigned IPA 패키지를 확인했습니다. 서버의 첫 OCR 초기화 지연을 수정했고 실제 HTTP/외부 HTTPS의 합성 안내·대기·중지 검증과 회귀46건이 통과했습니다. 실제 아이폰·무료 서명 성공과는 구분합니다. [개발팀 선행 결과](phone-guide/INSTALL_PREPARATION.md)를 참고하세요. 개인 토큰·설정한 IPA·설치 파일은 이 저장소에 넣지 않았습니다.

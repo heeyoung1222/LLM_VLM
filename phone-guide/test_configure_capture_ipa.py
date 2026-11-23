@@ -39,6 +39,12 @@ class ConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             configure(self.source, self.source, "https://example.test/frame", "s" * 32)
 
+    def test_reject_example_connection_credentials(self):
+        with self.assertRaises(ValueError):
+            configure(self.source, self.output, "https://YOUR-HTTPS-HOST/frame", "s" * 32)
+        with self.assertRaises(ValueError):
+            configure(self.source, self.output, "https://example.test/frame", "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS")
+
 
 if __name__ == "__main__":
     unittest.main()

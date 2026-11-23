@@ -12,13 +12,13 @@
 
 `python prepare_ios_build.py`가 개인 설정·토큰·기존 프로젝트 데이터 없이 `build/iphone-source-review.zip`을 만든다. ZIP에는 두 앱 소스, AGPL 라이선스, XcodeGen 설정, GitHub Actions workflow, 로컬 IPA 설정 도구와 SHA256 목록만 있다. 저장소 업로드·공개·계정 로그인·유료 등록은 자동으로 수행하지 않는다.
 
-계정 소유자가 승인한 별도 저장소에 이 ZIP의 내용을 넣고 Actions의 `Compile iPhone prototypes`를 수동 실행하면 표준 macOS runner에서 unsigned 앱 두 개와 Swift 계약 검사를 시도한다. 공개 저장소 표준 runner는 무료라는 GitHub 정책에 근거하나 공개 여부는 소유자가 결정한다. 비공개 저장소는 무료 잔여 실행·artifact 한도를 확인하고 과금 없이 중단되도록 계정 설정을 확인해야 한다. 큰 runner를 선택하지 않는다. 현재 실행 인증이 없어 클라우드 빌드에 성공한 기록은 없다.
+승인된 비공개 저장소에 소스를 올려 표준 macOS runner에서 두 앱 컴파일과 Swift 계약 검사를 실행해 통과했다. 원격 artifact는 하루 보관 뒤 만료될 수 있으나 로컬 `build/ios-run-44915793539/`에 unsigned IPA 두 개를 보관했다. 다시 빌드할 때도 무료 잔여 사용량과 초과 지출 차단을 확인한다. 큰 runner를 선택하지 않는다.
 
 빌드가 통과하면 하루 보관되는 `unsigned-prototypes-NOT-installed` artifact를 내려받는다. Capture IPA에는 비활성 예시 주소만 들어 있어 바로 방송에 사용할 수 없다. `configure_capture_ipa.py <unsigned-input.ipa> <new-configured.ipa> --endpoint https://HOST/frame`로 **PC 안에서** source 토큰을 입력한다. 이 도구는 서명 전 확장 Info.plist만 바꾸며 Apple 계정·비밀번호를 받지 않는다. 서명된 IPA 수정은 거절한다. 설정 후 IPA는 개인 연결 토큰을 포함하므로 공개 저장소·공개 artifact로 올리지 않는다.
 
 ## 사용자만 직접 할 수 있는 작업
 
-GitHub 로그인/저장소 공개 범위 결정, Apple 계정 인증, USB 연결·컴퓨터 신뢰·개발자 모드, 무료 서명 도구의 기기 설치 승인, 화면 방송 시작 동의는 계정·기기 소유자가 수행해야 한다. Apple 암호를 채팅이나 코드에 적지 않는다. AltStore Classic의 Windows 공식 설치 절차에 따라 검증하며 방송 extension을 제거하면 화면 입력 기능이 없어지므로 유지해야 한다. extension 포함 무료 서명·설치가 실제로 성공하는지는 아직 확인하지 못했다. Personal Team 7일 갱신 부담을 숨기거나 영구 무료 배포처럼 설명하지 않는다.
+저장소 인증·빌드는 개발팀이 처리했다. 남은 소유자 작업은 Apple 구성 요소 설치의 Windows 관리자/약관 승인, Apple 계정 인증, USB 연결·컴퓨터 신뢰·개발자 모드, 무료 서명 도구의 기기 설치 승인과 화면 방송 시작 동의다. Apple 암호를 채팅이나 코드에 적지 않는다. AltStore Classic의 Windows 공식 설치 절차에 따라 검증하며 방송 extension을 제거하면 화면 입력 기능이 없어지므로 유지해야 한다. extension 포함 무료 서명·설치가 실제로 성공하는지는 아직 확인하지 못했다. Personal Team 7일 갱신 부담을 숨기거나 영구 무료 배포처럼 설명하지 않는다.
 
 ## 설치 후 개발팀과 확인할 순서
 

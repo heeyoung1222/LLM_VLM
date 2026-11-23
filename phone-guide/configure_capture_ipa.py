@@ -16,10 +16,12 @@ PLIST = "Payload/PhoneGuideCapture.app/PlugIns/PhoneGuideBroadcast.appex/Info.pl
 
 def configure(source, destination, endpoint, token):
     parsed = urlsplit(endpoint)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.hostname.lower() == "your-https-host" or parsed.username or parsed.password
             or parsed.query or parsed.fragment or parsed.path != "/frame"):
         raise ValueError("Expected an HTTPS /frame endpoint without credentials/query/fragment")
-    if not isinstance(token, str) or not 32 <= len(token) <= 256 or any(ord(c) < 33 or ord(c) > 126 for c in token):
+    if (not isinstance(token, str) or not 32 <= len(token) <= 256
+            or token.startswith("REPLACE_") or "$(" in token
+            or any(ord(c) < 33 or ord(c) > 126 for c in token)):
         raise ValueError("Expected a 32..256-character printable source token")
     source, destination = Path(source).resolve(), Path(destination).resolve()
     if source == destination or destination.exists():
