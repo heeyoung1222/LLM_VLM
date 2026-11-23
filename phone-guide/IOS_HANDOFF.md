@@ -18,7 +18,7 @@
 
 ## 사용자만 직접 할 수 있는 작업
 
-저장소 인증·빌드는 개발팀이 처리했다. 남은 소유자 작업은 Apple 구성 요소 설치의 Windows 관리자/약관 승인, Apple 계정 인증, USB 연결·컴퓨터 신뢰·개발자 모드, 무료 서명 도구의 기기 설치 승인과 화면 방송 시작 동의다. Apple 암호를 채팅이나 코드에 적지 않는다. AltStore Classic의 Windows 공식 설치 절차에 따라 검증하며 방송 extension을 제거하면 화면 입력 기능이 없어지므로 유지해야 한다. extension 포함 무료 서명·설치가 실제로 성공하는지는 아직 확인하지 못했다. Personal Team 7일 갱신 부담을 숨기거나 영구 무료 배포처럼 설명하지 않는다.
+저장소 인증·빌드는 개발팀이 처리했다. 남은 소유자 작업은 Apple 구성 요소 설치의 Windows 관리자/약관 승인, Apple 계정 인증, USB 연결·컴퓨터 신뢰·개발자 모드, 무료 서명 도구의 기기 설치 승인과 화면 방송 시작 동의다. Apple 암호를 채팅이나 코드에 적지 않는다. AltStore Classic의 Windows 공식 설치 절차에 따라 검증하며 방송 extension을 제거하면 화면 입력 기능이 없어지므로 유지해야 한다. 사용자가 두 기기에서 무료 서명 앱 실행과 iPhone 16 방송 수신, 수동 포인터 이동을 확인했다. 자동 안내 정확도는 아직 실기 검증 전이다. Personal Team 7일 갱신 부담을 숨기거나 영구 무료 배포처럼 설명하지 않는다.
 
 ## 설치 후 개발팀과 확인할 순서
 
@@ -33,3 +33,9 @@
 아이폰 자동 포인터 정밀 보정, 글자 없는 아이콘의 신뢰할 수 있는 탐지, 최종 결과 확인, 캡처 앱 설정을 무료 서명 제약 안에서 매번 재설치 없이 변경하는 UX는 완료하지 못했다. 현재 capture endpoint를 바꾸려면 IPA 재설정·재서명/설치가 필요하다. 인증·실기 확인 없이 "모든 개발 완료, 사용자 확인만 남음"으로 보고하지 않는다.
 
 공식 참고: [AltStore Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows), [Apple 무료 계정](https://developer.apple.com/help/account/basics/about-your-developer-account/), [GitHub Actions 과금](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+
+## 2026-11-24 실제 화면 보강
+
+현재 카카오톡의 오른쪽 위 프로필 편집과 아래 나와의 채팅·새 게시물 배치를 OCR 상자로 확인한다. 말풍선이 ㅇ으로 인식되는 경우를 제한적으로 허용한다. 실제 제공 화면의 탐지와 회귀 검사 55건이 통과했다. 개인 사진은 저장소에 넣지 않았다.
+
+Capture 0.2는 ReplayKit 콜백 안에서 JPEG 인코딩을 끝내며, 메모리의 마지막 JPEG를 1초 간격으로 전송한다. 정지 화면의 전송 유지 목적이며 반복 전송은 새 화면 캡처의 증거가 아니다. 일시정지·종료 때 캐시와 요청을 폐기한다. 네이티브 빌드와 기기 재설치 후 정지 화면 유지·화면 전환·방송 종료 시험이 필요하다.
