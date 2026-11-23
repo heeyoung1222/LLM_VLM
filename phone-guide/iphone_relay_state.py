@@ -3,6 +3,7 @@ import hashlib
 import threading
 import time
 import uuid
+from visual_anchors import anchors_match
 
 
 class RelayState:
@@ -22,6 +23,14 @@ class RelayState:
         self.active = True
         self.goal = None
         self.analysis_ms = None
+        self.session_generation = 0
+        self.latest_image = None
+        self.latest_goal = None
+        self.guide_image = None
+        self.guide_anchors = None
+        self.guide_goal = None
+        self.discarded_analyses = 0
+        self.anchor_reuses = 0
         self.command = self._command('clear', None, '화면 연결을 기다리고 있어요.')
 
     def _command(self, action, target, text):
@@ -41,6 +50,15 @@ class RelayState:
                 raise ValueError('stale frame')
             self.frame_id = frame_id
             self.last_seen = self.clock()
+            self.latest_image = image
+            self.latest_goal = goal
+            if (goal == self.guide_goal and self.command['action'] in ('move', 'wait')
+                    and anchors_match(self.guide_image, image, self.guide_anchors)):
+                self.digest = digest
+                self.command['frame_id'] = frame_id
+                self.command['expires_at'] = self.last_seen + self.ttl
+                self.anchor_reuses += 1
+                return False
             if digest == self.digest:
                 self.command['frame_id'] = frame_id
                 self.command['expires_at'] = self.last_seen + self.ttl
@@ -50,7 +68,9 @@ class RelayState:
                 self.digest = digest
                 self.generation += 1
                 self.command = self._command('clear', None, '새 화면을 확인하고 있어요.')
-            self.pending = (self.generation, goal, image, self.previous)
+                self.guide_image = None
+                self.guide_anchors = None
+            self.pending = (self.generation, self.session_generation, goal, image, self.previous)
             if self.running:
                 return False
             self.running = True
@@ -65,24 +85,31 @@ class RelayState:
                 if item is None:
                     self.running = False
                     return
-            generation, goal, image, previous = item
+            generation, session_generation, goal, image, previous = item
             item = None
             started = self.clock()
             try:
                 result = self.analyzer(goal, previous, image)
             except Exception:
                 result = {'mode': 'unclear', 'text': '화면 분석에 연결하지 못했어요.'}
-            finally:
-                image = None
             with self.lock:
-                if generation != self.generation or not self.active:
+                if session_generation != self.session_generation or not self.active or goal != self.latest_goal:
+                    image = None
+                    self.discarded_analyses += 1
                     continue
+                if generation != self.generation:
+                    anchors = result.get('visual_anchors') if isinstance(result, dict) else None
+                    if not anchors_match(image, self.latest_image, anchors):
+                        image = None
+                        self.discarded_analyses += 1
+                        continue
                 now = self.clock()
                 self.analysis_ms = min(120000, max(0, round((now - started) * 1000)))
                 # Continuous identical frames refresh source freshness, but never
                 # extend the eight-second budget of an individual model call.
                 if now - started >= self.ttl or now - self.last_seen >= self.ttl:
                     self.command = self._command('clear', None, '분석 안내가 만료됐어요. 새 화면을 보내 주세요.')
+                    image = None
                     continue
                 result = result if isinstance(result, dict) else {}
                 mode, text = result.get('mode'), result.get('text')
@@ -98,6 +125,12 @@ class RelayState:
                 self.previous = str(result.get('step', ''))[:100]
                 self.command = self._command(action, target, text)
                 self.command['expires_at'] = min(now + self.ttl, self.last_seen + self.ttl)
+                if action in ('move', 'wait') and anchors_match(image, self.latest_image, result.get('visual_anchors')):
+                    self.guide_image = image
+                    self.guide_anchors = result['visual_anchors']
+                    self.guide_goal = goal
+                    self.pending = None
+                image = None
 
     def current(self):
         with self.lock:
@@ -121,6 +154,8 @@ class RelayState:
             self.goal = '카카오톡 프로필 사진 바꾸기'
             self.active = True
             self.generation += 1
+            self.session_generation += 1
+            self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
             self.pending = None
             self.previous = ''
@@ -131,6 +166,8 @@ class RelayState:
         with self.lock:
             self.active = False
             self.generation += 1
+            self.session_generation += 1
+            self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
             self.pending = None
             self.previous = ''
@@ -143,4 +180,5 @@ class RelayState:
                     'frame_id': self.frame_id, 'analyzing': self.running,
                     'server_time': self.clock(), 'source_age_ms': age,
                     'analysis_ms': self.analysis_ms,
+                    'discarded_analyses': self.discarded_analyses, 'anchor_reuses': self.anchor_reuses,
                     'ack_received': self.acked == self.command['command_id']}

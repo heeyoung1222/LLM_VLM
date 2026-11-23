@@ -115,7 +115,10 @@ class RelayHandler(BaseHTTPRequestHandler):
         if self.path == '/status':
             if not self.authorized('bridge'):
                 return self.respond(401, {'error': 'unauthorized'})
-            return self.respond(200, self.server.state.status())
+            from ios_guidance import get_diagnostics
+            status = self.server.state.status()
+            status['analysis_detail'] = get_diagnostics()
+            return self.respond(200, status)
         if self.path != '/command':
             self.respond(404, {'error': 'not_found'})
         elif not self.authorized('bridge'):

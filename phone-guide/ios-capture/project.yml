@@ -22,7 +22,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.phoneguide.capture
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_CFBundleDisplayName: 화면 도우미
+        INFOPLIST_KEY_CFBundleDisplayName: Phone Guide Capture
         INFOPLIST_KEY_UIRequiresFullScreen: YES
     dependencies:
       - target: PhoneGuideBroadcast
@@ -38,7 +38,7 @@ targets:
     info:
       path: GeneratedBroadcast-Info.plist
       properties:
-        CFBundleDisplayName: 화면 도우미 공유
+        CFBundleDisplayName: Phone Guide Broadcast
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RelayFrameURL: $(RELAY_FRAME_URL)

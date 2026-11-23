@@ -74,6 +74,47 @@ class IOSGuidanceTests(unittest.TestCase):
         labels = [('사진 미리보기', [0, 0, 100, 50]), ('완료', [800, 100, 950, 150])]
         self.assertEqual(self.evaluate({'mode': 'confirm', 'label': '완료'}, labels, 'wait:photo')['mode'], 'point')
 
+    def test_titleless_self_profile_bottom_actions_skip_model(self):
+        labels = [('나와의 채팅', [90, 850, 310, 900]), ('프로필 편집', [390, 850, 620, 900])]
+        with patch.object(ios, 'recognize', return_value=labels), patch.object(ios, 'infer_raw') as model:
+            result = ios.analyze_ios('프사', '', 'no-image-stored')
+            self.assertEqual(result['box'], [390, 850, 620, 900])
+            self.assertEqual(result['visual_anchors'], [[390, 850, 620, 900], [90, 850, 310, 900]])
+            model.assert_not_called()
+        diag = ios.get_diagnostics()
+        self.assertEqual(diag['reason'], 'profile_action_row')
+        self.assertEqual(diag['ocr_count'], 2)
+        self.assertTrue(diag['edit'] and diag['self_chat'])
+        self.assertFalse(diag['explicit_profile'])
+        self.assertNotIn('나와의 채팅', str(diag))
+
+    def test_titleless_actions_require_unique_bottom_row_and_no_security(self):
+        good = [('나와의 채팅', [90, 850, 310, 900]), ('프로필 편집', [390, 850, 620, 900])]
+        cases = [good + [('프로필 편집', [400, 700, 620, 750])],
+                 good + [('나와의 채팅', [90, 700, 310, 750])],
+                 [('나와의 채팅', [90, 150, 310, 200]), ('프로필 편집', [390, 150, 620, 200])],
+                 [('나와의 채팅', [90, 600, 310, 650]), good[1]],
+                 [good[0], ('프로필 편집', None)],
+                 good + [('비밀번호', [0, 0, 200, 80])]]
+        for labels in cases:
+            with self.subTest(labels=labels):
+                self.assertNotIn('box', self.evaluate({}, labels))
+
+    def test_timeout_diagnostics_contains_no_provider_exception(self):
+        labels = [('카카오톡', [0, 0, 100, 50]), ('앨범', [100, 100, 200, 150])]
+        with patch.object(ios, 'recognize', return_value=labels), patch.object(ios, 'infer_raw', side_effect=TimeoutError('private-provider-detail')):
+            result = ios.analyze_ios('프사', '', 'private-image')
+        self.assertEqual(result['mode'], 'unclear')
+        self.assertEqual(ios.get_diagnostics()['reason'], 'model_timeout')
+        self.assertNotIn('private', str(ios.get_diagnostics()))
+
+    def test_picker_visual_anchors_are_real_valid_unique_boxes(self):
+        labels = [('사진 선택', (100, 60, 400, 120)), ('최근 항목', (100, 150, 400, 220))]
+        result = self.evaluate({}, labels)
+        self.assertEqual(result['mode'], 'wait')
+        self.assertEqual(result['visual_anchors'], [[100, 60, 400, 120], [100, 150, 400, 220]])
+        self.assertNotIn('box', result)
+
 
 if __name__ == "__main__":
     unittest.main()

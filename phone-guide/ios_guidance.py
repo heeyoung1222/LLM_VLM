@@ -1,9 +1,29 @@
 """Conservative real-iOS adapter; no Android screen matching rules are used."""
 import os
+import threading
 from model_guidance import infer_raw
 from screen_text import recognize, BLOCKED_PROMPTS
 
 MODEL = os.environ.get("PHONE_GUIDE_MODEL", "qwen3.5:2b")
+_diagnostic_lock = threading.Lock()
+_diagnostics = {}
+
+
+def _diagnose(**values):
+    with _diagnostic_lock:
+        _diagnostics.update(values)
+
+
+def get_diagnostics():
+    """Last analysis metadata only; never images, OCR text, names, or error strings."""
+    with _diagnostic_lock:
+        return dict(_diagnostics)
+
+
+def _valid_box(box):
+    return (isinstance(box, (list, tuple)) and len(box) == 4
+            and all(type(v) is int and 0 <= v <= 1000 for v in box)
+            and 12 <= box[2] - box[0] < 760 and 12 <= box[3] - box[1] < 380)
 UNCLEAR = {"mode": "unclear", "text": "화면을 확인하기 어려워요. 잠시 기다려주세요.", "step": ""}
 ROUTE = (
     "실제 iPhone 카카오톡에서 내 프로필 사진 변경. "
@@ -25,6 +45,17 @@ def waiting(previous):
 
 
 def analyze_ios(goal, previous, image):
+    with _diagnostic_lock:
+        _diagnostics.clear()
+        _diagnostics.update(ocr_count=0, edit=False, self_chat=False,
+                            explicit_profile=False, blocked=False, model_called=False,
+                            reason="unsupported_goal", model_timeout_seconds=6)
+    result = _analyze_ios(goal, previous, image)
+    _diagnose(mode=result['mode'])
+    return result
+
+
+def _analyze_ios(goal, previous, image):
     # Only the scoped first workflow is currently implemented for real iOS.
     if not isinstance(goal, str) or not any(word in goal for word in ("프로필", "프사")):
         return dict(UNCLEAR, text="현재 실제 아이폰 안내는 카카오톡 프로필 사진 변경을 준비 중입니다.")
@@ -32,32 +63,68 @@ def analyze_ios(goal, previous, image):
     try:
         labels = recognize(image, profile_header_retry=False)
     except Exception:
+        _diagnose(reason="ocr_failed")
         return held or dict(UNCLEAR)
+    labels = [(text, box) for text, box in labels
+              if isinstance(text, str)]
+    _diagnose(ocr_count=len(labels))
     if len(labels) < 2:
+        _diagnose(reason="sparse_ocr")
         return held or dict(UNCLEAR)
     texts = [text.replace(' ', '') for text, _ in labels]
-    if any(BLOCKED_PROMPTS.search(text) for text in texts):
+    security = (any(BLOCKED_PROMPTS.search(text) for text in texts)
+                or any(text in ('비밀번호', '암호입력', 'FaceID', 'TouchID') for text in texts)
+                or ('허용안함' in texts and any(text in ('허용', '전체접근허용', '제한된접근허용') for text in texts)))
+    if security:
+        _diagnose(blocked=True, reason="blocked_prompt")
         return held or dict(UNCLEAR)
     # Narrow text-evidence fast paths, independent of a model response. They
     # recognize explicit states, never a name, photo, or unlabeled icon.
     picker = '사진선택' in texts and ('최근항목' in texts or '앨범' in texts)
     if picker:
-        return waiting('wait:photo')
+        _diagnose(reason="photo_picker")
+        result = waiting('wait:photo')
+        picker_anchors = []
+        for alternatives in (('사진선택',), ('최근항목', '앨범')):
+            matches = [box for text, box in labels if text.replace(' ', '') in alternatives]
+            if len(matches) == 1 and _valid_box(matches[0]):
+                picker_anchors.append(list(matches[0]))
+        if len(picker_anchors) == 2:
+            result['visual_anchors'] = picker_anchors
+        return result
     edits = [box for text, box in labels if text.replace(' ', '') == '프로필편집']
-    own_profile = any(text in ('카카오톡내프로필', '내프로필') for text in texts) and '나와의채팅' in texts
+    chats = [box for text, box in labels if text.replace(' ', '') == '나와의채팅']
+    explicit_profile = any(text in ('카카오톡내프로필', '내프로필') for text in texts)
+    # Actual Kakao self-profile has a bottom action row without a title. Two
+    # unique, separate, horizontally aligned action labels are required; neither
+    # a quoted chat sentence nor a lone edit label establishes this fast path.
+    action_row = (len(edits) == len(chats) == 1 and _valid_box(edits[0])
+                  and _valid_box(chats[0]) and min(edits[0][1], chats[0][1]) >= 450
+                  and abs((edits[0][1] + edits[0][3]) - (chats[0][1] + chats[0][3])) <= 160
+                  and (edits[0][2] <= chats[0][0] or chats[0][2] <= edits[0][0]))
+    own_profile = (explicit_profile and len(chats) == 1) or action_row
+    _diagnose(edit=bool(edits), self_chat=bool(chats), explicit_profile=explicit_profile,
+              reason="no_fastpath")
     if len(edits) > 1:
+        _diagnose(reason="duplicate_edit")
         return held or dict(UNCLEAR)
     if own_profile and len(edits) == 1 and previous != 'wait:photo':
         box = edits[0]
-        if (len(box) == 4 and all(type(value) is int and 0 <= value <= 1000 for value in box)
-                and 12 <= box[2] - box[0] < 760 and 12 <= box[3] - box[1] < 380):
-            return {'mode': 'point', 'box': box, 'text': '‘프로필 편집’을 눌러주세요.', 'step': 'point:프로필 편집'}
+        if _valid_box(box):
+            _diagnose(reason="profile_action_row" if action_row else "explicit_profile")
+            result = {'mode': 'point', 'box': list(box), 'text': '‘프로필 편집’을 눌러주세요.', 'step': 'point:프로필 편집'}
+            if len(chats) == 1 and _valid_box(chats[0]):
+                result['visual_anchors'] = [list(box), list(chats[0])]
+            return result
     try:
+        _diagnose(model_called=True, reason="model_fallback")
         raw = infer_raw("ios_profile", "iPhone 카카오톡 프로필 사진 변경", ROUTE,
                     previous, image, labels, ("photo", "self_profile"), MODEL,
                     timeout=6, probe=True, platform="실제 iPhone iOS 카카오톡")
-    except Exception:
-        return held or dict(UNCLEAR)
+    except Exception as error:
+        timed_out = isinstance(error, TimeoutError) or "timed out" in str(error).lower() or "timeout" in str(error).lower()
+        _diagnose(reason="model_timeout" if timed_out else "model_unavailable")
+        return held or dict(UNCLEAR, text="화면 해석이 지연되거나 연결되지 않았어요. 지금 표시된 위치를 누르지 말고 잠시 기다려 주세요.")
     mode = raw.get("mode") if isinstance(raw, dict) else None
     if mode == "wait":
         if raw.get("choice") not in ("photo", "self_profile"):
@@ -65,6 +132,7 @@ def analyze_ios(goal, previous, image):
         text = "원하는 사진을 고르세요. 고르실 때까지 기다릴게요." if raw.get("choice") == "photo" else "내 프로필을 직접 선택해주세요."
         return {"mode": "wait", "text": text, "step": "wait:" + raw["choice"]}
     if mode not in ("point", "confirm"):
+        _diagnose(reason="model_unresolved")
         # Model-only completion is not evidence that Kakao changed the picture.
         return held or dict(UNCLEAR)
     label = raw.get("label")
@@ -90,7 +158,6 @@ def analyze_ios(goal, previous, image):
     if len(matches) != 1:
         return dict(UNCLEAR)
     box = matches[0]
-    if not (len(box) == 4 and all(type(v) is int and 0 <= v <= 1000 for v in box)
-            and 0 < box[2] - box[0] < 760 and 0 < box[3] - box[1] < 380):
+    if not _valid_box(box):
         return dict(UNCLEAR)
     return {"mode": "point", "box": box, "text": f"‘{label}’을 눌러주세요.", "step": f"{mode}:{label}"}

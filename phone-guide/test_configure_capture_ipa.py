@@ -13,7 +13,8 @@ class ConfigurationTests(unittest.TestCase):
         self.source = Path(self.temp.name) / "input.ipa"
         self.output = Path(self.temp.name) / "output.ipa"
         with ZipFile(self.source, "w") as archive:
-            archive.writestr(PLIST, plistlib.dumps({"CFBundleIdentifier": "test.capture.broadcast"}))
+            archive.writestr(PLIST, plistlib.dumps({"CFBundleIdentifier": "test.capture.broadcast", "CFBundleDisplayName": "화면 공유"}))
+            archive.writestr("Payload/PhoneGuideCapture.app/Info.plist", plistlib.dumps({"CFBundleDisplayName": "화면 도우미"}))
             archive.writestr("Payload/PhoneGuideCapture.app/executable", b"unchanged")
 
     def test_configure_unsigned_before_signing(self):
@@ -44,6 +45,15 @@ class ConfigurationTests(unittest.TestCase):
             configure(self.source, self.output, "https://YOUR-HTTPS-HOST/frame", "s" * 32)
         with self.assertRaises(ValueError):
             configure(self.source, self.output, "https://example.test/frame", "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS")
+
+    def test_ascii_registration_names_for_app_and_extension(self):
+        configure(self.source, self.output, "https://example.test/frame", "s" * 32)
+        with ZipFile(self.output) as archive:
+            parent = plistlib.loads(archive.read("Payload/PhoneGuideCapture.app/Info.plist"))
+            child = plistlib.loads(archive.read(PLIST))
+            self.assertEqual(parent["CFBundleDisplayName"], "Phone Guide Capture")
+            self.assertEqual(child["CFBundleDisplayName"], "Phone Guide Broadcast")
+            self.assertEqual(child["CFBundleIdentifier"], "test.capture.broadcast")
 
 
 if __name__ == "__main__":

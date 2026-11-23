@@ -19,7 +19,11 @@ struct CaptureApp: App {
 
 struct BroadcastPicker: UIViewRepresentable {
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
-        let picker = RPSystemBroadcastPickerView(frame: .zero)
+        let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 80, height: 80))
+        picker.backgroundColor = .white
+        picker.tintColor = .systemBlue
+        picker.layer.cornerRadius = 16
+        picker.accessibilityLabel = "화면 방송 시작"
         picker.preferredExtension = Bundle.main.bundleIdentifier! + ".broadcast"
         picker.showsMicrophoneButton = false
         return picker

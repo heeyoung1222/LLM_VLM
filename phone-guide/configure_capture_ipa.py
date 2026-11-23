@@ -36,12 +36,18 @@ def configure(source, destination, endpoint, token):
             raise ValueError("Expected a bounded, unsigned capture IPA with one extension plist")
         config = plistlib.loads(archive.read(PLIST))
         config["RelayFrameURL"], config["RelaySourceToken"] = endpoint, token
+        config["CFBundleDisplayName"] = "Phone Guide Broadcast"
         replacement = plistlib.dumps(config, fmt=plistlib.FMT_BINARY)
         # Exclusive creation prevents accidental overwrite of a signed app or source.
         with destination.open("xb") as output:
             with ZipFile(output, "w", compression=ZIP_DEFLATED) as configured:
                 for info in infos:
-                    configured.writestr(info, replacement if info.filename == PLIST else archive.read(info))
+                    data = replacement if info.filename == PLIST else archive.read(info)
+                    if info.filename == "Payload/PhoneGuideCapture.app/Info.plist":
+                        parent = plistlib.loads(data)
+                        parent["CFBundleDisplayName"] = "Phone Guide Capture"
+                        data = plistlib.dumps(parent, fmt=plistlib.FMT_BINARY)
+                    configured.writestr(info, data)
 
 
 def main():
