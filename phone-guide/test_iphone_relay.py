@@ -157,6 +157,59 @@ class HTTPTests(unittest.TestCase):
         with response:
             return response.code, json.load(response)
 
+    def capture_payload(self):
+        import hashlib
+        return dict(self.payload, frame_ref=hashlib.sha256(base64.b64decode(self.payload['image'])).hexdigest(),
+                    captured_at=int(time.time() * 1000), client_version='0.3')
+
+    def test_heartbeat_roles_reference_and_image_recovery(self):
+        payload = self.capture_payload()
+        touch = {k: v for k, v in payload.items() if k not in ('image', 'goal')}
+        touch['frame_id'] = 2
+        self.assertEqual(self.request('/heartbeat', self.bridge, touch)[0], 401)
+        self.assertEqual(self.request('/heartbeat', self.source, touch)[0], 409)
+        self.assertEqual(self.request('/frame', self.source, dict(payload, frame_ref='0' * 64))[0], 400)
+        self.assertEqual(self.request('/frame', self.source, payload)[0], 202)
+        settled(self.server.state)
+        self.assertEqual(self.request('/heartbeat', self.source, dict(touch, frame_ref='0' * 64))[0], 409)
+        self.assertEqual(self.request('/heartbeat', self.source, touch)[0], 200)
+        self.assertEqual(self.request('/heartbeat', self.source, touch)[0], 409)
+        status = self.request('/status', self.bridge)[1]
+        self.assertEqual((status['capture_version'], status['image_uploads'], status['heartbeats']), ('0.3', 1, 1))
+        self.assertEqual(self.request('/goal', self.bridge, {'goal': '프사'})[0], 200)
+        self.assertEqual(self.request('/heartbeat', self.source, dict(touch, frame_id=3))[0], 409)
+
+    def test_cached_heartbeat_does_not_make_old_capture_fresh(self):
+        now = [100.0]
+        self.server.state.clock = lambda: now[0]
+        payload = dict(self.capture_payload(), captured_at=100000)
+        self.assertEqual(self.request('/frame', self.source, payload)[0], 202)
+        settled(self.server.state)
+        touch = {k: v for k, v in payload.items() if k not in ('image', 'goal')}
+        now[0] = 109.0
+        self.assertEqual(self.request('/heartbeat', self.source, dict(touch, frame_id=2))[0], 200)
+        status = self.request('/status', self.bridge)[1]
+        self.assertEqual((status['source_age_ms'], status['transport_age_ms']), (9000, 0))
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'clear')
+        # New captures after expiry require one full image to restart analysis.
+        self.assertEqual(self.request('/heartbeat', self.source,
+                         dict(touch, frame_id=3, captured_at=109000))[0], 409)
+
+    def test_heartbeat_fresh_capture_extends_and_stop_rejects(self):
+        now = [100.0]
+        self.server.state.clock = lambda: now[0]
+        payload = dict(self.capture_payload(), captured_at=100000)
+        self.assertEqual(self.request('/frame', self.source, payload)[0], 202)
+        settled(self.server.state)
+        touch = {k: v for k, v in payload.items() if k not in ('image', 'goal')}
+        now[0] = 107.0
+        self.assertEqual(self.request('/heartbeat', self.source,
+                         dict(touch, frame_id=2, captured_at=107000))[0], 200)
+        now[0] = 109.0
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'wait')
+        self.assertEqual(self.request('/stop', self.bridge, {})[0], 200)
+        self.assertEqual(self.request('/heartbeat', self.source, dict(touch, frame_id=3))[0], 409)
+
     def test_role_separation(self):
         for token in (None, self.bridge):
             self.assertEqual(self.request('/frame', token, self.payload)[0], 401)

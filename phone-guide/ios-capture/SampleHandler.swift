@@ -1,6 +1,8 @@
 import ReplayKit
 import CoreImage
 import ImageIO
+import CryptoKit
+import OSLog
 
 // No App Groups entitlement: private per-install configuration is embedded in
 // the extension Info.plist at build time. Do not commit the configured plist.
@@ -13,6 +15,11 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     private var uploadBusy = false
     private var lastEncode = 0.0
     private var cachedJPEG: Data?
+    private var cachedDigest = ""
+    private var acknowledgedDigest = ""
+    private var nextAttempt = 0.0
+    private var failures = 0
+    private let logger = Logger(subsystem: "org.phoneguide.capture", category: "broadcast")
     private var capturedAt: Int64 = 0
     private var generation = 0
     private var heartbeat: DispatchSourceTimer?
@@ -41,6 +48,7 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
         config.httpCookieStorage = nil
         session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         resetCapture(active: true)
+        logger.notice("Broadcast started, capture version 0.3")
         // A ReplayKit static screen may produce no further sample callbacks.
         // Send the latest memory-only JPEG independently of those callbacks.
         let timer = DispatchSource.makeTimerSource(queue: worker)
@@ -54,15 +62,23 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
         lock.lock()
         active = newActive; generation += 1
         cachedJPEG = nil; capturedAt = 0
+        cachedDigest = ""; acknowledgedDigest = ""; failures = 0; nextAttempt = 0
         encodingBusy = false; uploadBusy = false; lastEncode = 0
         let task = uploadTask; uploadTask = nil
         lock.unlock()
         task?.cancel()
     }
 
-    override func broadcastPaused() { resetCapture(active: false) }
-    override func broadcastResumed() { resetCapture(active: true) }
+    override func broadcastPaused() {
+        logger.notice("Broadcast paused")
+        resetCapture(active: false)
+    }
+    override func broadcastResumed() {
+        logger.notice("Broadcast resumed")
+        resetCapture(active: true)
+    }
     override func broadcastFinished() {
+        logger.notice("Broadcast finished")
         resetCapture(active: false)
         lock.lock(); let timer = heartbeat; heartbeat = nil; lock.unlock()
         timer?.setEventHandler {}; timer?.cancel()
@@ -75,7 +91,7 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
         let now = ProcessInfo.processInfo.systemUptime
         let captureTime = Int64(Date().timeIntervalSince1970 * 1000)
         lock.lock()
-        guard active, !encodingBusy, now - lastEncode >= 0.5 else { lock.unlock(); return }
+        guard active, !encodingBusy, now - lastEncode >= 1.0 else { lock.unlock(); return }
         encodingBusy = true; lastEncode = now
         let epoch = generation
         lock.unlock()
@@ -102,9 +118,11 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
                 guard let color = CGColorSpace(name: CGColorSpace.sRGB),
                       let jpeg = self.context.jpegRepresentation(of: image, colorSpace: color,
                         options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.7]) else { return }
+                let digest = SHA256.hash(data: jpeg).map { String(format: "%02x", $0) }.joined()
                 self.lock.lock()
                 if self.active && self.generation == epoch {
                     self.cachedJPEG = jpeg; self.capturedAt = captureTime
+                    self.cachedDigest = digest
                 }
                 self.lock.unlock()
         }
@@ -112,28 +130,56 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
 
     private func sendHeartbeat() {
         lock.lock()
-        guard active, !uploadBusy, let jpeg = cachedJPEG,
+        guard active, !uploadBusy, ProcessInfo.processInfo.systemUptime >= nextAttempt, let jpeg = cachedJPEG,
               let endpoint = endpoint, let session = session else { lock.unlock(); return }
         let epoch = generation
         let originalCaptureTime = capturedAt
+        let digest = cachedDigest
+        let lightweight = !digest.isEmpty && acknowledgedDigest == digest
         lastID = max(lastID + 1, Int64(Date().timeIntervalSince1970 * 1000))
         let frameID = lastID
         uploadBusy = true
         lock.unlock()
-        guard let body = try? JSONSerialization.data(withJSONObject: [
+        var message: [String: Any] = [
             "frame_id": frameID, "captured_at": originalCaptureTime,
-            "goal": "카카오톡 프로필 사진 변경", "image": jpeg.base64EncodedString()
-        ]) else { releaseUpload(epoch: epoch); return }
-        var request = URLRequest(url: endpoint)
+            "frame_ref": digest, "client_version": "0.3"
+        ]
+        if !lightweight {
+            message["goal"] = "카카오톡 프로필 사진 변경"
+            message["image"] = jpeg.base64EncodedString()
+        }
+        guard let body = try? JSONSerialization.data(withJSONObject: message) else {
+            releaseUpload(epoch: epoch); return
+        }
+        let destination = lightweight ? endpoint.deletingLastPathComponent().appendingPathComponent("heartbeat") : endpoint
+        var request = URLRequest(url: destination)
         request.httpMethod = "POST"
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        let task = session.dataTask(with: request) { [weak self] _, response, _ in
+        let started = ProcessInfo.processInfo.systemUptime
+        let task = session.dataTask(with: request) { [weak self] _, response, error in
             guard let self = self else { return }
             self.lock.lock()
             let current = self.active && self.generation == epoch
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let succeeded = error == nil && (200...299).contains(statusCode)
+            if current {
+                if succeeded {
+                    self.acknowledgedDigest = digest
+                    self.failures = 0; self.nextAttempt = 0
+                } else {
+                    self.failures = min(4, self.failures + 1)
+                    self.nextAttempt = ProcessInfo.processInfo.systemUptime + pow(2.0, Double(self.failures))
+                    if statusCode == 409 || statusCode == 404 { self.acknowledgedDigest = "" }
+                }
+            }
             self.lock.unlock()
+            if current {
+                let duration = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                let errorCode = (error as NSError?)?.code ?? 0
+                self.logger.info("Upload heartbeat=\(lightweight, privacy: .public) bytes=\(body.count, privacy: .public) status=\(statusCode, privacy: .public) error=\(errorCode, privacy: .public) duration_ms=\(duration, privacy: .public)")
+            }
             self.releaseUpload(epoch: epoch)
             if current, let status = (response as? HTTPURLResponse)?.statusCode,
                status == 401 || status == 403 {

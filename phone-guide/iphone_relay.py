@@ -3,6 +3,9 @@
 No click endpoint, image persistence, or automatic iOS pointer control is supplied.
 """
 import argparse
+import base64
+import hashlib
+import re
 import hmac
 import json
 import os
@@ -127,7 +130,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.respond(200, self.server.state.current())
 
     def do_POST(self):
-        role = {'/frame': 'source', '/ack': 'bridge', '/goal': 'bridge', '/stop': 'either'}.get(self.path)
+        role = {'/frame': 'source', '/heartbeat': 'source', '/ack': 'bridge', '/goal': 'bridge', '/stop': 'either'}.get(self.path)
         if role is None:
             return self.respond(404, {'error': 'not_found'})
         allowed = (self.authorized('source') or self.authorized('bridge')) if role == 'either' else self.authorized(role)
@@ -150,13 +153,29 @@ class RelayHandler(BaseHTTPRequestHandler):
             frame_id, goal = data.get('frame_id'), data.get('goal')
             if type(frame_id) is not int or not 0 <= frame_id <= 9007199254740991:
                 raise ValueError('invalid frame id')
+            frame_ref = data.get('frame_ref')
+            captured_at = data.get('captured_at')
+            client_version = data.get('client_version')
+            if frame_ref is not None or self.path == '/heartbeat':
+                if not isinstance(frame_ref, str) or re.fullmatch('[0-9a-f]{64}', frame_ref) is None:
+                    raise ValueError('invalid image reference')
+                if type(captured_at) is not int or not 0 < captured_at <= 9007199254740991:
+                    raise ValueError('invalid capture timestamp')
+                if not isinstance(client_version, str) or re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}', client_version) is None:
+                    raise ValueError('invalid capture version')
+            if self.path == '/heartbeat':
+                self.server.state.heartbeat(frame_id, frame_ref, captured_at, client_version)
+                return self.respond(200, {'accepted': True})
             if not isinstance(goal, str) or not 0 < len(goal.strip()) <= 200:
                 raise ValueError('invalid goal')
             image = prepare_image(data.get('image'))
-            started = self.server.state.submit(frame_id, goal.strip(), image)
+            if frame_ref is not None and hashlib.sha256(base64.b64decode(data['image'])).hexdigest() != frame_ref:
+                raise ValueError('image reference mismatch')
+            started = self.server.state.submit(frame_id, goal.strip(), image,
+                frame_ref=frame_ref, captured_at=captured_at, client_version=client_version)
             self.respond(202, {'accepted': True, 'analysis_started': started, 'frame_id': frame_id})
         except (ValueError, UnicodeError, TypeError) as error:
-            self.respond(409 if str(error) in ('stale frame', 'session stopped') else 400,
+            self.respond(409 if str(error) in ('stale frame', 'session stopped', 'image required') else 400,
                          {'error': 'invalid_or_stale_request'})
         except (TimeoutError, OSError):
             self.respond(408, {'error': 'request_timeout'})

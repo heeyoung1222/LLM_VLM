@@ -31,6 +31,12 @@ class RelayState:
         self.guide_goal = None
         self.discarded_analyses = 0
         self.anchor_reuses = 0
+        self.frame_ref = None
+        self.capture_stamp = None
+        self.transport_seen = None
+        self.capture_version = None
+        self.image_uploads = 0
+        self.heartbeats = 0
         self.command = self._command('clear', None, '화면 연결을 기다리고 있어요.')
 
     def _command(self, action, target, text):
@@ -38,7 +44,7 @@ class RelayState:
                 'expires_at': self.clock() + self.ttl, 'action': action,
                 'target': target, 'text': text}
 
-    def submit(self, frame_id, goal, image):
+    def submit(self, frame_id, goal, image, *, frame_ref=None, captured_at=None, client_version=None):
         # Goal and pixels are checked under one lock so /goal cannot race a frame.
         with self.lock:
             if not self.active:
@@ -49,7 +55,13 @@ class RelayState:
             if frame_id <= self.frame_id:
                 raise ValueError('stale frame')
             self.frame_id = frame_id
-            self.last_seen = self.clock()
+            received = self.clock()
+            self.last_seen = received if captured_at is None else min(received, captured_at / 1000)
+            self.transport_seen = received
+            self.frame_ref = frame_ref
+            self.capture_stamp = captured_at
+            self.capture_version = client_version
+            self.image_uploads += 1
             self.latest_image = image
             self.latest_goal = goal
             if (goal == self.guide_goal and self.command['action'] in ('move', 'wait')
@@ -76,6 +88,29 @@ class RelayState:
             self.running = True
         threading.Thread(target=self._analyze, daemon=True).start()
         return True
+
+    def heartbeat(self, frame_id, frame_ref, captured_at, client_version):
+        # A matching digest confirms which in-memory image the source still has.
+        # Repeating the same capture timestamp proves transport only, not freshness.
+        with self.lock:
+            if not self.active:
+                raise ValueError('session stopped')
+            if frame_id <= self.frame_id:
+                raise ValueError('stale frame')
+            if not self.frame_ref or frame_ref != self.frame_ref or self.latest_image is None:
+                raise ValueError('image required')
+            if (self.capture_stamp is not None and captured_at > self.capture_stamp
+                    and self.command['action'] == 'clear'):
+                raise ValueError('image required')
+            self.frame_id = frame_id
+            self.transport_seen = self.clock()
+            self.capture_version = client_version
+            self.heartbeats += 1
+            if self.capture_stamp is not None and captured_at > self.capture_stamp:
+                self.capture_stamp = captured_at
+                self.last_seen = min(self.transport_seen, captured_at / 1000)
+                self.command['frame_id'] = frame_id
+                self.command['expires_at'] = self.last_seen + self.ttl
 
     def _analyze(self):
         while True:
@@ -157,6 +192,7 @@ class RelayState:
             self.session_generation += 1
             self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
+            self.frame_ref = self.capture_stamp = None
             self.pending = None
             self.previous = ''
             self.command = self._command('clear', None, '카카오톡에서 내 프로필을 열어 주세요.')
@@ -169,6 +205,7 @@ class RelayState:
             self.session_generation += 1
             self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
+            self.frame_ref = self.capture_stamp = None
             self.pending = None
             self.previous = ''
             self.command = self._command('clear', None, '안내를 끝냈어요.')
@@ -179,6 +216,9 @@ class RelayState:
             return {'active': self.active, 'goal': self.goal,
                     'frame_id': self.frame_id, 'analyzing': self.running,
                     'server_time': self.clock(), 'source_age_ms': age,
+                    'transport_age_ms': None if self.transport_seen is None else max(0, round((self.clock() - self.transport_seen) * 1000)),
+                    'capture_version': self.capture_version,
+                    'image_uploads': self.image_uploads, 'heartbeats': self.heartbeats,
                     'analysis_ms': self.analysis_ms,
                     'discarded_analyses': self.discarded_analyses, 'anchor_reuses': self.anchor_reuses,
                     'ack_received': self.acked == self.command['command_id']}
