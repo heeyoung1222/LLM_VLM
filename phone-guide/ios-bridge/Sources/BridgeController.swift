@@ -206,10 +206,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         guard !seen.contains(c.commandID) else { return }
         // Fail closed rather than evicting IDs and accidentally replaying an old movement.
         guard seen.count < 10000 else { stop(); return }
-        seen.insert(c.commandID); latestFrame = c.frameID
         diagnosticCommandID = c.commandID
         cancelMovement(); guidanceBlocked = true
         guard c.action == "move" else {
+            seen.insert(c.commandID); latestFrame = c.frameID
             movementState = "idle"
             guidanceBlocked = true
             status = c.text + " 포인터 이동을 멈췄어요. 남아 있는 포인터는 누르라는 뜻이 아니에요."
@@ -219,6 +219,9 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
             movementState = connected ? "needs_calibration" : "disconnected"
             status = "이동 전 보정이 필요합니다. 남아 있는 포인터를 누르지 마세요."; return
         }
+        // A blocked move is not consumed: after origin confirmation a still-valid
+        // command can run once, instead of silently requiring a new server command.
+        seen.insert(c.commandID); latestFrame = c.frameID
         attemptedReports = 0; queuedReports = 0; rejectedReports = 0
         movementState = "moving"
         let delta = estimate.delta(to: target)
