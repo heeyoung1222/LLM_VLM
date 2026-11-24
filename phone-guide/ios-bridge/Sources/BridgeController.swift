@@ -20,6 +20,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
     @Published var setupComplete = false
     @Published var serverState = "서버 연결 전"
     @Published var guidanceBlocked = true
+    @Published var movementState = "idle"
+    @Published var bluetoothHosts = 0
+    private var diagnosticCommandID = ""
+    private var attemptedReports = 0
+    private var queuedReports = 0
+    private var rejectedReports = 0
+    private var diagnosticSequence = 0
+    private let diagnosticSession = UUID().uuidString
     private var estimate = PointerEstimate()
     private var polling: Task<Void, Never>?
     private var movement: Task<Void, Never>?
@@ -40,7 +48,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         hid.$subscribedCentrals.sink { [weak self] centrals in
             guard let self else { return }
             let next = Set(centrals.keys)
-            if next != self.hosts { self.invalidate(); self.hosts = next }
+            if next != self.hosts {
+                self.invalidate(); self.hosts = next
+                self.bluetoothHosts = next.count
+                self.movementState = next.count == 1 ? "needs_calibration" : "disconnected"
+            }
         }.store(in: &observations)
     }
     var connected: Bool { hosts.count == 1 }
@@ -48,6 +60,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         cancelMovement(); calibrationTask?.cancel()
         calibrated = false
         guidanceBlocked = true
+        movementState = connected ? "needs_calibration" : "disconnected"
     }
     @discardableResult func saveSettings() -> Bool {
         guard let url = URL(string:endpoint), url.scheme == "https", url.host != nil,
@@ -100,9 +113,38 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
               response.url?.host == base.host, data.count <= 16384 else { throw URLError(.badServerResponse) }
         return data
     }
-    private func cancelMovement() { generation += 1; movement?.cancel() }
+    var movementDescription: String {
+        switch movementState {
+        case "moving": return "포인터 이동 데이터를 보내고 있어요."
+        case "queued": return "이동 데이터 전송됨 · 실제 위치는 확인이 필요해요."
+        case "needs_calibration": return "왼쪽 위 기준 확인이 필요해요."
+        case "disconnected": return "Bluetooth 포인터 연결을 확인해 주세요."
+        case "server_error": return "안내 서버 연결을 확인해 주세요."
+        case "expired": return "안내 시간이 지나 이동을 멈췄어요."
+        case "cancelled": return "이동이 중단됐어요."
+        case "stopped": return "안내가 중지됐어요."
+        case "manual": return "수동으로 포인터를 옮기는 중이에요."
+        default: return "새 안내를 기다리고 있어요."
+        }
+    }
+    private func reportDiagnostics() async {
+        diagnosticSequence += 1
+        let snapshot: [String: Any] = [
+            "version": "0.2", "session_id": diagnosticSession, "sequence": diagnosticSequence,
+            "connected": connected, "calibrated": calibrated, "host_count": hosts.count,
+            "phase": movementState, "command_id": diagnosticCommandID,
+            "attempted_reports": attemptedReports, "queued_reports": queuedReports,
+            "rejected_reports": rejectedReports
+        ]
+        _ = try? await api("bridge-status", body: snapshot)
+    }
+    private func cancelMovement() {
+        generation += 1; movement?.cancel()
+        if movementState == "moving" { movementState = "cancelled" }
+    }
     func stop() {
         polling?.cancel(); polling = nil; invalidate()
+        movementState = "stopped"
         status = "중지됨 · 다시 보정하세요."
     }
     func start() {
@@ -112,6 +154,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
             status = "유효한 HTTPS 주소와 연결 토큰을 입력하세요."; return
         }
         seen.removeAll(); latestFrame = -1
+        serverState = "서버 연결 확인 중"
         let auth = token
         polling = Task { [weak self] in
             while !Task.isCancelled {
@@ -121,6 +164,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
                     request.setValue("Bearer \(auth)", forHTTPHeaderField: "Authorization")
                     let (data, response) = try await self.session.data(for: request)
                     try Task.checkCancellation()
+                    self.serverState = "서버 응답 수신 중"
                     guard let response = response as? HTTPURLResponse,
                           response.url?.scheme == "https", response.url?.host == url.host else {
                         throw URLError(.badServerResponse)
@@ -144,8 +188,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
                     }
                 } catch {
                     if Task.isCancelled { return }
-                    self.invalidate(); self.status = "서버 연결 실패 · 복구 후 다시 보정하세요."
+                    self.invalidate(); self.movementState = "server_error"
+                    self.serverState = "서버 연결 실패"
+                    self.status = "서버 연결 실패 · 복구 후 다시 보정하세요."
                 }
+                await self.reportDiagnostics()
                 try? await Task.sleep(nanoseconds: 750_000_000)
             }
         }
@@ -153,21 +200,27 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
     private func accept(_ c: BridgeCommand) {
         guard c.valid(now: Date().timeIntervalSince1970, latestFrame: latestFrame) else {
             cancelMovement(); guidanceBlocked = true
+            movementState = "expired"
             status = "만료되었거나 잘못된 명령을 버렸습니다. 남아 있는 포인터를 누르지 마세요."; return
         }
         guard !seen.contains(c.commandID) else { return }
         // Fail closed rather than evicting IDs and accidentally replaying an old movement.
         guard seen.count < 10000 else { stop(); return }
         seen.insert(c.commandID); latestFrame = c.frameID
+        diagnosticCommandID = c.commandID
         cancelMovement(); guidanceBlocked = true
         guard c.action == "move" else {
+            movementState = "idle"
             guidanceBlocked = true
             status = c.text + " 포인터 이동을 멈췄어요. 남아 있는 포인터는 누르라는 뜻이 아니에요."
             return
         }
         guard calibrated, connected, let target = c.target else {
+            movementState = connected ? "needs_calibration" : "disconnected"
             status = "이동 전 보정이 필요합니다. 남아 있는 포인터를 누르지 마세요."; return
         }
+        attemptedReports = 0; queuedReports = 0; rejectedReports = 0
+        movementState = "moving"
         let delta = estimate.delta(to: target)
         status = "위치 표시 중이에요. 아직 누르지 말고 기다려 주세요."
         let epoch = generation
@@ -177,11 +230,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
             guard self.generation == epoch else { return }
             if arrived {
                 self.guidanceBlocked = false
+                self.movementState = "queued" // CoreBluetooth acceptance, never physical cursor proof.
                 self.status = c.text
             } else {
                 self.guidanceBlocked = true
+                self.movementState = "cancelled"
                 self.status = "포인터 안내를 끝내지 못했어요. 남아 있는 포인터를 누르지 말고 다음 안내를 기다려 주세요."
             }
+            await self.reportDiagnostics()
         }
     }
     // Helper manually confirms that target pointer is at the upper-left corner.
@@ -193,10 +249,13 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         }
         generation += 1
         estimate = PointerEstimate(widthCounts: widthCounts, heightCounts: heightCounts)
-        calibrated = true; status = "왼쪽 위 기준 확인됨 · 목표 위치는 실기 검증이 필요합니다."
+        calibrated = true; movementState = "idle"
+        status = "왼쪽 위 기준 확인됨 · 목표 위치는 실기 검증이 필요합니다."
     }
     func nudge(dx: Int, dy: Int) {
         invalidate()
+        movementState = "manual"; diagnosticCommandID = ""
+        attemptedReports = 0; queuedReports = 0; rejectedReports = 0
         let epoch = generation
         calibrationTask = Task { [weak self] in
             guard let self else { return }
@@ -210,11 +269,13 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
                   Date().timeIntervalSince1970 < expiry else { return false }
             // Small fixed-size paced counts reduce acceleration dependence, not eliminate it.
             let sx = max(-8, min(8, x)), sy = max(-8, min(8, y))
+            attemptedReports += 1
             let accepted = hid.sendIfReady(1, Data([0, UInt8(bitPattern: Int8(sx)), UInt8(bitPattern: Int8(sy))]))
             if accepted {
+                queuedReports += 1
                 if track { estimate.x += Double(sx); estimate.y += Double(sy) }
                 x -= sx; y -= sy
-            }
+            } else { rejectedReports += 1 }
             do { try await Task.sleep(nanoseconds: 30_000_000) } catch { return false }
         }
         return true

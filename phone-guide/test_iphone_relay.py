@@ -157,6 +157,46 @@ class HTTPTests(unittest.TestCase):
         with response:
             return response.code, json.load(response)
 
+    def diagnostic_payload(self):
+        return {'version': '0.2', 'session_id': '01234567-89ab-cdef-0123-456789abcdef',
+                'sequence': 1, 'connected': True, 'calibrated': True, 'host_count': 1,
+                'phase': 'queued', 'command_id': '', 'attempted_reports': 4,
+                'queued_reports': 3, 'rejected_reports': 1}
+
+    def test_bridge_diagnostics_roles_order_and_no_motion_side_effect(self):
+        data = self.diagnostic_payload()
+        before = self.request('/command', self.bridge)[1]
+        self.assertEqual(self.request('/bridge-status', self.source, data)[0], 401)
+        self.assertEqual(self.request('/bridge-status', self.bridge, data)[0], 200)
+        self.assertEqual(self.request('/bridge-status', self.bridge, data)[0], 409)
+        status = self.request('/status', self.bridge)[1]
+        self.assertEqual(status['bridge_diagnostic'], data)
+        self.assertGreaterEqual(status['bridge_diagnostic_age_ms'], 0)
+        self.assertEqual(self.request('/command', self.bridge)[1], before)
+        updated = dict(data, sequence=2, phase='disconnected', connected=False,
+                       calibrated=False, host_count=0)
+        self.assertEqual(self.request('/bridge-status', self.bridge, updated)[0], 200)
+        self.assertEqual(self.request('/bridge-status', self.bridge, data)[0], 409)
+        self.assertEqual(self.request('/status', self.bridge)[1]['bridge_diagnostic'], updated)
+
+    def test_bridge_diagnostics_reject_private_or_invalid_fields(self):
+        data = self.diagnostic_payload()
+        for bad in [dict(data, token='secret'), dict(data, text='personal screen'),
+                    dict(data, phase=[]), dict(data, connected=1), dict(data, host_count=2),
+                    dict(data, sequence=True), dict(data, queued_reports=999),
+                    dict(data, command_id='https://private.example'),
+                    dict(data, session_id='not-a-session')]:
+            with self.subTest(fields=list(bad)):
+                self.assertEqual(self.request('/bridge-status', self.bridge, bad)[0], 400)
+        self.assertIsNone(self.request('/status', self.bridge)[1]['bridge_diagnostic'])
+
+    def test_bridge_diagnostic_age_indicates_missing_live_reports(self):
+        now = [100.0]
+        self.server.state.clock = lambda: now[0]
+        self.assertEqual(self.request('/bridge-status', self.bridge, self.diagnostic_payload())[0], 200)
+        now[0] = 112.0
+        self.assertEqual(self.request('/status', self.bridge)[1]['bridge_diagnostic_age_ms'], 12000)
+
     def capture_payload(self):
         import hashlib
         return dict(self.payload, frame_ref=hashlib.sha256(base64.b64decode(self.payload['image'])).hexdigest(),

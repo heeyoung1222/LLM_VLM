@@ -130,7 +130,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.respond(200, self.server.state.current())
 
     def do_POST(self):
-        role = {'/frame': 'source', '/heartbeat': 'source', '/ack': 'bridge', '/goal': 'bridge', '/stop': 'either'}.get(self.path)
+        role = {'/frame': 'source', '/heartbeat': 'source', '/bridge-status': 'bridge', '/ack': 'bridge', '/goal': 'bridge', '/stop': 'either'}.get(self.path)
         if role is None:
             return self.respond(404, {'error': 'not_found'})
         allowed = (self.authorized('source') or self.authorized('bridge')) if role == 'either' else self.authorized(role)
@@ -138,6 +138,9 @@ class RelayHandler(BaseHTTPRequestHandler):
             return self.respond(401, {'error': 'unauthorized'})
         try:
             data = self.body()
+            if self.path == '/bridge-status':
+                ok = self.server.state.record_bridge_status(data)
+                return self.respond(200 if ok else 409, {'accepted': ok})
             if self.path == '/stop':
                 self.server.state.stop()
                 return self.respond(200, {'accepted': True})

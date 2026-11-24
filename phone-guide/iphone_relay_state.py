@@ -4,6 +4,7 @@ import threading
 import time
 import uuid
 from visual_anchors import anchors_match
+from bridge_diagnostics import validate_snapshot
 
 
 class RelayState:
@@ -12,6 +13,9 @@ class RelayState:
         self.ttl = ttl
         self.clock = clock
         self.lock = threading.Lock()
+        self.bridge_diagnostic = None
+        self.bridge_diagnostic_at = None
+        self.bridge_sequences = {}
         self.frame_id = -1
         self.previous = ''
         self.running = False
@@ -184,6 +188,20 @@ class RelayState:
             self.acked = command_id
             return True
 
+    def record_bridge_status(self, snapshot):
+        snapshot = validate_snapshot(snapshot)
+        with self.lock:
+            session = snapshot['session_id']
+            if snapshot['sequence'] <= self.bridge_sequences.get(session, 0):
+                return False
+            if session not in self.bridge_sequences and len(self.bridge_sequences) >= 8:
+                # Fail closed rather than accepting reordered messages from evicted sessions.
+                raise ValueError('diagnostics session limit')
+            self.bridge_sequences[session] = snapshot['sequence']
+            self.bridge_diagnostic = snapshot
+            self.bridge_diagnostic_at = self.clock()
+            return True
+
     def set_goal(self, goal):
         if not isinstance(goal, str) or not 0 < len(goal.strip()) <= 200:
             raise ValueError('invalid goal')
@@ -222,6 +240,8 @@ class RelayState:
                     'server_time': self.clock(), 'source_age_ms': age,
                     'transport_age_ms': None if self.transport_seen is None else max(0, round((self.clock() - self.transport_seen) * 1000)),
                     'capture_version': self.capture_version,
+                    'bridge_diagnostic': None if self.bridge_diagnostic is None else dict(self.bridge_diagnostic),
+                    'bridge_diagnostic_age_ms': None if self.bridge_diagnostic_at is None else max(0, round((self.clock() - self.bridge_diagnostic_at) * 1000)),
                     'image_uploads': self.image_uploads, 'heartbeats': self.heartbeats,
                     'analysis_ms': self.analysis_ms,
                     'discarded_analyses': self.discarded_analyses, 'anchor_reuses': self.anchor_reuses,

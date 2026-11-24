@@ -30,6 +30,9 @@ import SwiftUI
                             Label("이전 포인터를 보고 누르지 마세요",systemImage:"hand.raised.fill").foregroundColor(.red)
                         }
                         Text(bridge.serverState)
+                        Text("Bluetooth 연결 기기: \(bridge.bluetoothHosts)대 · \(bridge.calibrated ? "보정됨" : "보정 필요")")
+                        Text(bridge.movementDescription)
+                            .font(.footnote).foregroundColor(.secondary)
                         Button("연결 상태 확인") { Task { await bridge.refreshStatus() } }
                         Button("안내 연결") { bridge.hid.start(); bridge.start() }
                         Button("안내 중지") { voice.stop(); Task { await bridge.stopRemote() } }
