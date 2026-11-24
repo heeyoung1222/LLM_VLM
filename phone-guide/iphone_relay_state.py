@@ -55,8 +55,12 @@ class RelayState:
             if frame_id <= self.frame_id:
                 raise ValueError('stale frame')
             self.frame_id = frame_id
+            # Capture 0.3 frame_id is its wall-clock send timestamp. Subtract
+            # same-device times so PC/phone clock skew cannot consume the TTL.
+            # This measures capture age at send plus time since receipt; network
+            # transit before receipt is not measured by this estimate.
             received = self.clock()
-            self.last_seen = received if captured_at is None else min(received, captured_at / 1000)
+            self.last_seen = received if captured_at is None else received - max(0, (frame_id - captured_at) / 1000)
             self.transport_seen = received
             self.frame_ref = frame_ref
             self.capture_stamp = captured_at
@@ -108,7 +112,7 @@ class RelayState:
             self.heartbeats += 1
             if self.capture_stamp is not None and captured_at > self.capture_stamp:
                 self.capture_stamp = captured_at
-                self.last_seen = min(self.transport_seen, captured_at / 1000)
+                self.last_seen = self.transport_seen - max(0, (frame_id - captured_at) / 1000)
                 self.command['frame_id'] = frame_id
                 self.command['expires_at'] = self.last_seen + self.ttl
 

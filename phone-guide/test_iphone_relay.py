@@ -162,6 +162,28 @@ class HTTPTests(unittest.TestCase):
         return dict(self.payload, frame_ref=hashlib.sha256(base64.b64decode(self.payload['image'])).hexdigest(),
                     captured_at=int(time.time() * 1000), client_version='0.3')
 
+    def test_phone_clock_skew_does_not_expire_new_capture(self):
+        now = [1000.0]
+        self.server.state.clock = lambda: now[0]
+        # Phone clock is five seconds behind the server. Capture is new at send.
+        payload = dict(self.capture_payload(), frame_id=995000, captured_at=995000)
+        self.assertEqual(self.request('/frame', self.source, payload)[0], 202)
+        settled(self.server.state)
+        self.assertEqual(self.request('/status', self.bridge)[1]['source_age_ms'], 0)
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'wait')
+        now[0] = 1005.0
+        touch = {k: v for k, v in payload.items() if k not in ('image', 'goal')}
+        # A genuine newer sample of the same JPEG extends the guide.
+        self.assertEqual(self.request('/heartbeat', self.source,
+            dict(touch, frame_id=1000000, captured_at=1000000))[0], 200)
+        now[0] = 1010.0
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'wait')
+        # Transport-only heartbeats still cannot refresh the capture.
+        self.assertEqual(self.request('/heartbeat', self.source,
+            dict(touch, frame_id=1005000, captured_at=1000000))[0], 200)
+        now[0] = 1014.0
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'clear')
+
     def test_heartbeat_roles_reference_and_image_recovery(self):
         payload = self.capture_payload()
         touch = {k: v for k, v in payload.items() if k not in ('image', 'goal')}
