@@ -157,6 +157,61 @@ class HTTPTests(unittest.TestCase):
         with response:
             return response.code, json.load(response)
 
+    def test_server_restart_defaults_to_no_automatic_movement(self):
+        self.server.state.analyzer = lambda *a: {'mode': 'point', 'box': [100, 200, 300, 400]}
+        self.request('/frame', self.source, self.payload)
+        self.assertEqual(settled(self.server.state)['action'], 'wait')
+        self.assertFalse(self.request('/status', self.bridge)[1]['movement_enabled'])
+        self.request('/goal', self.bridge, {'goal': '프사'})
+        self.request('/frame', self.source, dict(self.payload, frame_id=2))
+        self.assertEqual(settled(self.server.state)['action'], 'move')
+
+    def test_observation_preview_is_authorized_and_never_moves(self):
+        self.server.state.analyzer = lambda *a: {'mode': 'point', 'box': [100, 200, 300, 400]}
+        self.assertEqual(self.request('/preview')[0], 401)
+        self.assertEqual(self.request('/preview', self.source)[0], 401)
+        self.assertEqual(self.request('/observe', self.source, {})[0], 401)
+        self.assertEqual(self.request('/observe', self.bridge, {})[0], 200)
+        self.assertEqual(self.request('/frame', self.source, self.payload)[0], 202)
+        command = settled(self.server.state)
+        self.assertEqual((command['action'], command['target']), ('wait', None))
+        preview = self.request('/preview', self.bridge)[1]
+        self.assertEqual(preview['image'], self.payload['image'])
+        self.assertEqual(preview['candidate_box'], [100, 200, 300, 400])
+        self.assertIsNone(preview['physical_pointer_visible'])
+        self.assertFalse(preview['movement_enabled'])
+        self.assertEqual(self.request('/command', self.bridge)[1], command)
+        self.request('/stop', self.bridge, {})
+        self.assertIsNone(self.request('/preview', self.bridge)[1]['image'])
+
+    def test_stale_preview_never_shows_candidate_as_current(self):
+        now = [100.0]
+        self.server.state.clock = lambda: now[0]
+        self.server.state.analyzer = lambda *a: {'mode': 'point', 'box': [100, 200, 300, 400]}
+        self.request('/observe', self.bridge, {})
+        self.request('/frame', self.source, self.payload)
+        settled(self.server.state)
+        now[0] = 109.0
+        preview = self.request('/preview', self.bridge)[1]
+        self.assertFalse(preview['fresh'])
+        self.assertIsNone(preview['candidate_box'])
+        self.assertEqual(preview['image'], self.payload['image'])
+
+    def test_observation_switch_discards_inflight_movement(self):
+        started, release = threading.Event(), threading.Event()
+        def analyze(*args):
+            started.set(); release.wait(2)
+            return {'mode': 'point', 'box': [100, 200, 300, 400]}
+        self.server.state.analyzer = analyze
+        self.request('/frame', self.source, self.payload)
+        self.assertTrue(started.wait(1))
+        self.request('/observe', self.bridge, {})
+        release.set()
+        self.assertEqual(settled(self.server.state)['action'], 'clear')
+        self.request('/frame', self.source, dict(self.payload, frame_id=2))
+        self.assertEqual(settled(self.server.state)['action'], 'wait')
+        self.assertFalse(self.request('/status', self.bridge)[1]['movement_enabled'])
+
     def diagnostic_payload(self):
         return {'version': '0.2', 'session_id': '01234567-89ab-cdef-0123-456789abcdef',
                 'sequence': 1, 'connected': True, 'calibrated': True, 'host_count': 1,

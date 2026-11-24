@@ -25,6 +25,8 @@ class RelayState:
         self.last_seen = 0
         self.pending = None
         self.active = True
+        self.movement_enabled = True
+        self.candidate_box = None
         self.goal = None
         self.analysis_ms = None
         self.session_generation = 0
@@ -87,6 +89,7 @@ class RelayState:
             else:
                 self.digest = digest
                 self.generation += 1
+                self.candidate_box = None
                 self.command = self._command('clear', None, '새 화면을 확인하고 있어요.')
                 self.guide_image = None
                 self.guide_anchors = None
@@ -151,6 +154,7 @@ class RelayState:
                 # Continuous identical frames refresh source freshness, but never
                 # extend the eight-second budget of an individual model call.
                 if now - started >= self.ttl or now - self.last_seen >= self.ttl:
+                    self.candidate_box = None
                     self.command = self._command('clear', None, '분석 안내가 만료됐어요. 새 화면을 보내 주세요.')
                     image = None
                     continue
@@ -165,6 +169,9 @@ class RelayState:
                         and box[0] < box[2] and box[1] < box[3]):
                     action = 'move'
                     target = [(box[0] + box[2]) // 2, (box[1] + box[3]) // 2]
+                self.candidate_box = list(box) if action == 'move' else None
+                if action == 'move' and not self.movement_enabled:
+                    action, target, text = 'wait', None, '검증 모드입니다. 포인터를 이동하지 않아요.'
                 self.previous = str(result.get('step', ''))[:100]
                 self.command = self._command(action, target, text)
                 self.command['expires_at'] = min(now + self.ttl, self.last_seen + self.ttl)
@@ -178,6 +185,7 @@ class RelayState:
     def current(self):
         with self.lock:
             if self.clock() >= self.command['expires_at']:
+                self.candidate_box = None
                 self.command = self._command('clear', None, '안내가 만료됐어요. 새 화면을 기다려 주세요.')
             return dict(self.command)
 
@@ -202,12 +210,14 @@ class RelayState:
             self.bridge_diagnostic_at = self.clock()
             return True
 
-    def set_goal(self, goal):
+    def set_goal(self, goal, *, allow_movement=True):
         if not isinstance(goal, str) or not 0 < len(goal.strip()) <= 200:
             raise ValueError('invalid goal')
         if not any(word in goal for word in ('프로필', '프사')):
             raise ValueError('unsupported goal')
         with self.lock:
+            self.movement_enabled = allow_movement
+            self.candidate_box = None
             self.goal = '카카오톡 프로필 사진 바꾸기'
             self.active = True
             self.generation += 1
@@ -223,6 +233,7 @@ class RelayState:
     def stop(self):
         with self.lock:
             self.active = False
+            self.candidate_box = None
             self.generation += 1
             self.session_generation += 1
             self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
@@ -232,10 +243,20 @@ class RelayState:
             self.previous = ''
             self.command = self._command('clear', None, '안내를 끝냈어요.')
 
+    def preview(self):
+        with self.lock:
+            age = None if self.latest_image is None else max(0, round((self.clock() - self.last_seen) * 1000))
+            fresh = self.active and age is not None and age < self.ttl * 1000
+            return {'active': self.active, 'movement_enabled': self.movement_enabled,
+                    'frame_id': self.frame_id, 'capture_age_ms': age,
+                    'fresh': fresh, 'image': self.latest_image if self.active else None,
+                    'candidate_box': list(self.candidate_box) if fresh and self.candidate_box else None,
+                    'physical_pointer_visible': None}
+
     def status(self):
         with self.lock:
             age = None if self.frame_id < 0 else min(86400000, max(0, round((self.clock() - self.last_seen) * 1000)))
-            return {'active': self.active, 'goal': self.goal,
+            return {'active': self.active, 'movement_enabled': self.movement_enabled, 'goal': self.goal,
                     'frame_id': self.frame_id, 'analyzing': self.running,
                     'server_time': self.clock(), 'source_age_ms': age,
                     'transport_age_ms': None if self.transport_seen is None else max(0, round((self.clock() - self.transport_seen) * 1000)),
