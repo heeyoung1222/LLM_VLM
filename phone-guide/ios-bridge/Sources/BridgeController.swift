@@ -99,7 +99,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sen
         stop()
         _ = try? await api("stop",body:[:])
     }
-    private func api(_ path:String,body:[String:String]? = nil) async throws -> Data {
+    private func api(_ path:String,body:[String:Any]? = nil) async throws -> Data {
         guard let base = URL(string:endpoint), base.scheme == "https", base.host != nil,
               base.user == nil, base.password == nil, !token.isEmpty else { throw URLError(.badURL) }
         var request = URLRequest(url:base.deletingLastPathComponent().appendingPathComponent(path),timeoutInterval:4)

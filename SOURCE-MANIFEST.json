@@ -11,7 +11,7 @@
   "phone-guide/install_iphone_prerequisites.ps1": "74d03093f4485ac4c22dcc596341d64d5f945e2bdb1ee0d6befdb68a3981bb3b",
   "phone-guide/ios-bridge/Info.plist": "b7858f3247b4d20bcd2838293e92ecfd7dce8cf3894dd008c639a6f559eede9b",
   "phone-guide/ios-bridge/README.md": "aaff0768cd14e152176a4fba4fdbd32460a11cc8ea332dbdb1e25ae60a498025",
-  "phone-guide/ios-bridge/Sources/BridgeController.swift": "c802f037d9816cb187f80ba12f1a50d2a14205df2c7419349b0aeb5077472b10",
+  "phone-guide/ios-bridge/Sources/BridgeController.swift": "d0f6f6723d8a77b501a7ecd6f41cede04ce9c6aaba120908ee460dfd4dc4e0f4",
   "phone-guide/ios-bridge/Sources/BridgeSettings.swift": "ee7429ddfca05137b6a6960ba0878cd50539229093bdbeb7ce0effadc2575181",
   "phone-guide/ios-bridge/Sources/Command.swift": "f4713a0d4eab8d5a6ed334e3cdf8c8c283ac4fdea3ea69f9ac2d6c2e232d16d3",
   "phone-guide/ios-bridge/Sources/MouseProfile.swift": "96838b66e872371506c092b20d846a78e45568bdcc86a0b7ceee2f511a7b6718",
