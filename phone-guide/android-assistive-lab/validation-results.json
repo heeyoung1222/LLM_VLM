@@ -1,0 +1,29 @@
+{
+  "scope": "Android API34 emulator and synthetic com.kakao.talk fixture only; no real KakaoTalk, parent device, remote AI or Flutter validation",
+  "device": "PhoneGuideApi34 / emulator-5554",
+  "display": [
+    1080,
+    2340
+  ],
+  "tested_apk_sha256": "6f795088b8c03a0ed51c84b19b8e032323bfafce15ee83d29ac08ca9ad83a445",
+  "gates": {
+    "static_overlay_between_screenshots_seconds": 61.43,
+    "red_pixels_in_display_capture": 23336,
+    "red_pixels_in_target_window_capture": 0,
+    "touch_passed_to_fixture_button": true,
+    "old_overlay_removed_on_screen_change": true,
+    "overlay_removed_when_other_app_foreground": true
+  },
+  "method": "AccessibilityService node bounds + TYPE_ACCESSIBILITY_OVERLAY + takeScreenshotOfWindow",
+  "automatic_clicks_in_app": false,
+  "internet_permission_in_lab": false,
+  "remaining": [
+    "actual KakaoTalk UI label availability",
+    "parent Android version",
+    "HTTPS and device authentication",
+    "end-to-end remote model and voice",
+    "Android/iOS distribution and actual-device checks"
+  ],
+  "latest_compiled_apk_sha256": "ab87148b9867aa0bc45d0a557fd591d06be2fd1ea0d347b8e2597a1d2ab55209",
+  "latest_source_change": "Null-safe package-name comparison only; 61-second observation was made with the separately recorded tested APK."
+}

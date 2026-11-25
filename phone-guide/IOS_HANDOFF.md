@@ -69,3 +69,16 @@ Bridge 0.2 추가 수정: 보정/연결이 없어 실행하지 못한 move는 �
 서버는 재시작 때 자동 이동을 기본 차단한다. 인증된 /observe는 화면 분석만 수행하며 point 결과도 wait로 변환한다. 일반 /goal 요청은 명시적 안내 시작으로 이동을 허용하므로 검증 중 호출하지 않는다. 조회 API 자체로 이동/클릭/보정은 실행되지 않는다. 출처 역할 토큰이나 인증 없는 사용자는 preview를 볼 수 없다. 중지 시 미리보기 이미지도 폐기한다. 경합·만료·역할 분리·미리보기·loopback proxy를 포함한 검사 68건 통과.
 
 현재 PC 진단 화면에서 실제 프로필 수신과 Bluetooth 연결/보정 데이터 갱신을 확인했다. 포인터 상시 표시의 원인과 해결은 여전히 미확정이다. iOS의 타 앱 위에서 시스템 포인터를 표시·유지했는지 앱이 검증하는 기능은 구현되어 있지 않다. 이 검증을 단순한 큐 수락으로 대체하거나 사용자에게 해결됐다고 보고하지 않는다. 이번 서버/PC 변경은 기존 Capture 0.3 및 Bridge 0.2를 사용하며 휴대폰 재설치를 요구하지 않는다.
+
+## 2026-11-25 대안 검토와 Flutter 판단
+
+팀을 나눠 공식 Apple/Android/Flutter 문서와 기존 구현을 검토했다. Flutter는 공통 UI·접근성 화면·음성 입력 흐름과 코드 재사용에 유용하지만 platform channel/native interop도 결국 각 OS의 공개 API를 호출한다. Flutter로 재작성하는 것만으로 다른 앱 위 iOS 포인터 표시 제한이나 불명확한 실제 표시 상태가 해결되지는 않는다. 먼저 플랫폼별 표시 경로를 입증하고, 그 기능을 Flutter에 연결하는 순서가 적절하다. 기존 앱에 Flutter를 점진적으로 추가할 수 있어 전면 재작성을 시작하지 않았다.
+
+Android14의 별도 실험 패키지 android-assistive-lab(guide.assistive.lab)을 만들었다. 인터넷·자동 클릭·제스처 기능은 없고, 가상 com.kakao.talk의 유일한 ‘프로필 편집’ 접근성 노드 상자로 빨간 타원을 그린다. takeScreenshotOfWindow로 대상 창만 캡처해 자기 오버레이 재캡처를 피하는 구조를 시험했다. 가상 AVD에서 개발팀 테스트 설정으로 접근성 서비스를 활성화했으며 실제 사용자 기기의 승인 절차를 우회한 배포가 아니다. 실제 폰은 명시적 동의가 필요하다.
+
+실제 OS 창/픽셀 검사 결과: 두 화면 캡처 사이 61.43초 동안 타원 유지, 디스플레이 캡처 빨간 픽셀 23,336개, 대상 창 캡처 빨간 픽셀 0개. 타원 안을 가상 사용자 터치로 눌러 fixture EDIT 전환과 기존 타원 제거를 확인했다. 다른 앱 전면에서도 타원이 제거됐다. 근거는 android-assistive-lab/validation-results.json이며, 시험 APK hash와 범위를 기록했다. 이는 실제 카카오톡·어머니 폰·인터넷·AI 전체 안내 성공이 아니다. 모친 기기 버전, 실제 노드 접근성, HTTPS/기기 인증, 음성·원격 전체 경로가 남아 있다. 기존 MediaProjection 구현에는 자기 캡션 재캡처 위험과 인증 없는 /guide가 있어 그대로 외부 공개하지 않는다.
+
+iOS 대안은 공식 Voice Control의 연속 번호/격자 표시를 별도 검증하는 것이다. numbered_guidance.py와 test_numbered_guidance.py는 이미 검출된 번호와 버튼 상자의 유일한 포함 관계, 중복/모호함 거절, 프레임·세션 변경 시 이전 답변 폐기를 합성 데이터로 검사한다. 16건 통과했으며 실제 번호 검출기나 Voice Control 제어가 아니다. KakaoTalk에서 60초 표시, 화면 전환·직접 터치 후 유지, ReplayKit에 번호 포함, 듣기 중지 상태 표시 유지, AI 음성이 자동 터치로 오인되지 않는지 모두 실기 검증 전이다. PiP와 FaceTime을 자율 AI의 임의 위치 오버레이 성공으로 집계하지 않는다.
+
+공식 근거: https://docs.flutter.dev/platform-integration/platform-channels , https://docs.flutter.dev/add-to-app , https://developer.android.com/reference/android/accessibilityservice/AccessibilityService , https://support.apple.com/ko-kr/111778 .
+사용자 한도 조건: 주간 잔여 8% 이하에서 작업을 중지하고 현재 상태를 기록한다. 최근 확인은 사용85%, 잔여15%였다.
