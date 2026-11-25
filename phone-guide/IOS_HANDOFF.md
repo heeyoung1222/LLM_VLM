@@ -84,3 +84,15 @@ iOS 대안은 공식 Voice Control의 연속 번호/격자 표시를 별도 검�
 
 공식 근거: https://docs.flutter.dev/platform-integration/platform-channels , https://docs.flutter.dev/add-to-app , https://developer.android.com/reference/android/accessibilityservice/AccessibilityService , https://support.apple.com/ko-kr/111778 .
 사용자 한도 조건: 주간 잔여 8% 이하에서 작업을 중지하고 현재 상태를 기록한다. 최근 확인은 사용85%, 잔여15%였다.
+
+## 2026-11-25 iPhone 실제 서비스 역추적: PiP 시각 안내 후보
+
+TeamViewer 공식 Visual Guidance KB와 App Store 15.60.1(2024-11-26) 기록에서 화면 방송과 PiP 확대 안내가 iPhone에 제공됨을 확인했다. 공식 KB는 Mobile Device Support add-on 대상이므로 구매 없이 무료로 쓸 수 있다고 보고하지 않는다. 내부 소스/API/entitlement는 비공개여서 우리 구현과 같다고 단정하지 않는다. FaceTime 표시는 Apple 문서상 몇 초 뒤 사라져 지속 표시 근거로 채택하지 않는다.
+
+공개 유사 소스: Chedrian07/afm-screen-translator(MIT)는 ReplayKit→Vision OCR→번역→AVSampleBufferDisplayLayer PiP 위치 지도를 구현한다고 설명한다. App Groups 공유 메모리와 PiP 생명주기, 자기 PiP 재캡처 echo 억제가 중요하다고 명시한다. 소스는 확인했으나 우리 기기에서 원 프로젝트를 실행한 증거는 없다. getsidetrack/swiftui-pipify와 videosdk-live/videosdk-ios-pip-mode-example도 표준 sample buffer PiP 구조의 참고 사례다. 임의 UIWindow로 원래 KakaoTalk 버튼 위에 그리는 방식과 PiP 안 확대 안내는 다르다.
+
+Capture 0.4 후보 소스를 준비했다: 기존 ReplayKit extension과 동일 source-role 설정을 사용하고, host는 source-session/source-preview로 실제 수신 JPEG와 OCR 목표 영역을 받아 공개 AVKit sample-buffer PiP에 축소 화면·확대 영역·설명을 렌더한다. 별도 BLE·보정·보조폰은 이 표시 경로에 필요하지 않다. 카메라 위장, 비공개 API, 새 App Groups 설정을 사용하지 않는다. 자체 layer preventsCapture를 켰지만 PiP에서의 실제 재캡처 제외/검은 가림과 화면 인식 영향은 반드시 실기 확인한다. source-preview는 source-role만 허용하고 다른 기기 진단을 노출하지 않는다. 오래된 입력·실패는 기존 화면/강조를 폐기하는 상태 패널로 전환한다.
+
+첫 실기 게이트: iPhone16 카카오톡 전면에서 PiP 60초 유지, 실제 목표 확대/강조, 직접 터치 후 갱신, 방송과 PiP 공존·자기 영상 재분석 방지, 창 닫기/방송 종료 시 이전 안내 폐기. 컴파일은 실기 성공이 아니다. 3일 계획은 1일차 이 표시 경로의 단일 게이트, 2일차 프로필 편집→사진 선택 대기→적용 흐름, 3일차 다른 네트워크·종료·재연결·사용성 검증으로 제한한다. 원래 버튼 위 직접 원이라는 조건을 충족했다고 주장하지 않는다.
+
+근거: https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/mobile/enhance-ios-remote-support-with-remote-guidance/ ; https://apps.apple.com/us/app/teamviewer-quicksupport/id661649585 ; https://github.com/Chedrian07/afm-screen-translator ; https://github.com/videosdk-live/videosdk-ios-pip-mode-example ; https://developer.apple.com/documentation/avkit/avpictureinpicturecontroller/contentsource-swift.class/init(samplebufferdisplaylayer:playbackdelegate:) .

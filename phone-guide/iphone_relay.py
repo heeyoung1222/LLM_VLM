@@ -116,6 +116,11 @@ class RelayHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/health':
             return self.respond(200, {'ok': True, 'v': 1})
+        if self.path == '/source-preview':
+            if not self.authorized('source'):
+                return self.respond(401, {'error': 'unauthorized'})
+            preview = self.server.state.preview()
+            return self.respond(200, {k: preview[k] for k in ('frame_id', 'fresh', 'image', 'candidate_box', 'caption', 'capture_age_ms')})
         if self.path == '/preview':
             if not self.authorized('bridge'):
                 return self.respond(401, {'error': 'unauthorized'})
@@ -135,7 +140,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.respond(200, self.server.state.current())
 
     def do_POST(self):
-        role = {'/frame': 'source', '/heartbeat': 'source', '/bridge-status': 'bridge', '/ack': 'bridge', '/goal': 'bridge', '/observe': 'bridge', '/stop': 'either'}.get(self.path)
+        role = {'/frame': 'source', '/source-session': 'source', '/heartbeat': 'source', '/bridge-status': 'bridge', '/ack': 'bridge', '/goal': 'bridge', '/observe': 'bridge', '/stop': 'either'}.get(self.path)
         if role is None:
             return self.respond(404, {'error': 'not_found'})
         allowed = (self.authorized('source') or self.authorized('bridge')) if role == 'either' else self.authorized(role)
@@ -143,6 +148,9 @@ class RelayHandler(BaseHTTPRequestHandler):
             return self.respond(401, {'error': 'unauthorized'})
         try:
             data = self.body()
+            if self.path == '/source-session':
+                self.server.state.set_goal('카카오톡 프로필 사진 바꾸기', allow_movement=False)
+                return self.respond(200, {'accepted': True, 'movement_enabled': False})
             if self.path == '/bridge-status':
                 ok = self.server.state.record_bridge_status(data)
                 return self.respond(200 if ok else 409, {'accepted': ok})

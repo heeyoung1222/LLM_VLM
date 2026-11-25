@@ -157,6 +157,27 @@ class HTTPTests(unittest.TestCase):
         with response:
             return response.code, json.load(response)
 
+    def test_source_session_starts_visual_guidance_without_ble_movement(self):
+        self.assertEqual(self.request('/source-session', self.bridge, {})[0], 401)
+        self.assertEqual(self.request('/source-session', self.source, {})[0], 200)
+        self.assertFalse(self.request('/status', self.bridge)[1]['movement_enabled'])
+        self.assertTrue(self.request('/status', self.bridge)[1]['active'])
+
+    def test_source_preview_is_own_feed_only_and_does_not_enable_movement(self):
+        self.server.state.analyzer = lambda *a: {'mode': 'point', 'box': [100, 200, 300, 400], 'text': '프로필 편집'}
+        self.assertEqual(self.request('/source-preview')[0], 401)
+        self.assertEqual(self.request('/source-preview', self.bridge)[0], 401)
+        self.request('/frame', self.source, self.payload)
+        settled(self.server.state)
+        code, preview = self.request('/source-preview', self.source)
+        self.assertEqual(code, 200)
+        self.assertEqual(preview['candidate_box'], [100, 200, 300, 400])
+        self.assertEqual(preview['caption'], '프로필 편집')
+        self.assertNotIn('bridge_diagnostic', preview)
+        self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'wait')
+        self.request('/stop', self.source, {})
+        self.assertIsNone(self.request('/source-preview', self.source)[1]['image'])
+
     def test_server_restart_defaults_to_no_automatic_movement(self):
         self.server.state.analyzer = lambda *a: {'mode': 'point', 'box': [100, 200, 300, 400]}
         self.request('/frame', self.source, self.payload)

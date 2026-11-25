@@ -1,0 +1,199 @@
+import UIKit
+import AVKit
+import AVFoundation
+import CoreMedia
+import CoreVideo
+import Combine
+
+// Public AVKit sample-buffer PiP API; no camera, private API or invisible PiP.
+// The floating window shows a screen preview and enlarged target inside itself.
+// It never draws on the original app, moves an OS pointer or performs a tap.
+// Display persistence on a real iPhone remains an explicit device-test gate.
+@MainActor final class PiPGuidanceController: NSObject, ObservableObject {
+    @Published private(set) var status = "작은 안내창 준비 중"
+    @Published private(set) var isActive = false
+    private let bufferView = GuidanceBufferView()
+    private var pip: AVPictureInPictureController?
+    private var possibility: NSKeyValueObservation?
+    private var wantsStart = false
+    var sourceView: UIView { bufferView }
+
+    override init() {
+        super.init()
+        bufferView.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
+        bufferView.videoLayer.videoGravity = .resizeAspect
+        // Protect the guidance video from echoing into ReplayKit; actual PiP behavior is a device-test gate.
+        bufferView.videoLayer.preventsCapture = true
+        guard AVPictureInPictureController.isPictureInPictureSupported() else {
+            status = "이 기기에서는 작은 영상 안내창을 지원하지 않습니다."; return
+        }
+        let content = AVPictureInPictureController.ContentSource(
+            sampleBufferDisplayLayer: bufferView.videoLayer, playbackDelegate: self)
+        let controller = AVPictureInPictureController(contentSource: content)
+        controller.delegate = self
+        controller.canStartPictureInPictureAutomaticallyFromInline = false
+        controller.requiresLinearPlayback = true
+        pip = controller
+        possibility = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.startIfPossible() }
+        }
+        showStatus(text: "화면 수신 대기 · 아직 실제 화면이 없습니다")
+    }
+
+    func startPiP() {
+        guard let pip else { return }
+        do {
+            let audio = AVAudioSession.sharedInstance()
+            try audio.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+            try audio.setActive(true)
+        } catch { status = "안내창 재생 준비에 실패했습니다."; return }
+        wantsStart = true
+        status = pip.isPictureInPicturePossible ? "작은 안내창을 여는 중" : "화면 안의 영상 미리보기가 준비되기를 기다립니다."
+        startIfPossible()
+    }
+
+    private func startIfPossible() {
+        guard wantsStart, let pip, pip.isPictureInPicturePossible, !pip.isPictureInPictureActive else { return }
+        wantsStart = false
+        pip.startPictureInPicture()
+    }
+
+    func stop() {
+        wantsStart = false
+        pip?.stopPictureInPicture()
+    }
+
+    func showDisplayTest() {
+        let image = render { context in
+            UIColor(red: 0.08, green: 0.17, blue: 0.26, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+            draw("표시 시험", in: CGRect(x: 28, y: 70, width: 584, height: 65), size: 42)
+            draw("실제 카카오톡 화면이 아닙니다", in: CGRect(x: 28, y: 165, width: 584, height: 90), size: 29)
+            draw("이 시험은 창 표시만 확인합니다", in: CGRect(x: 28, y: 300, width: 584, height: 100), size: 25)
+        }
+        enqueue(image)
+    }
+
+    func showStatus(text: String) {
+        let image = render { context in
+            UIColor(white: 0.10, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+            draw("안내 대기", in: CGRect(x: 28, y: 45, width: 584, height: 60), size: 36)
+            draw(String(text.prefix(180)), in: CGRect(x: 28, y: 145, width: 584, height: 235), size: 28)
+        }
+        enqueue(image)
+    }
+
+    func feed(jpeg: Data, targetBox: [Int]?, caption: String, fresh: Bool) {
+        // Stale or missing input discards both the old image and old target.
+        guard fresh else { showStatus(text: "화면 안내가 만료됐습니다. 새 화면을 기다립니다."); return }
+        guard jpeg.count <= 3_000_000, let source = UIImage(data: jpeg), source.size.width > 0,
+              source.size.height > 0, source.size.width <= 2048, source.size.height <= 2048 else { showStatus(text: "받은 화면을 읽지 못했습니다."); return }
+        let normalized = UIGraphicsImageRenderer(size: source.size).image { _ in source.draw(at: .zero) }
+        let valid = targetBox.map { b in
+            b.count == 4 && b.allSatisfy { (0...1000).contains($0) } && b[0] < b[2] && b[1] < b[3]
+        } ?? false
+        let image = render { context in
+            UIColor(white: 0.08, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+            let whole = fitted(normalized.size, into: CGRect(x: 14, y: 16, width: 190, height: 410))
+            normalized.draw(in: whole)
+            if valid, let b = targetBox, let cg = normalized.cgImage {
+                let rect = CGRect(x: CGFloat(b[0])/1000*CGFloat(cg.width),
+                                  y: CGFloat(b[1])/1000*CGFloat(cg.height),
+                                  width: CGFloat(b[2]-b[0])/1000*CGFloat(cg.width),
+                                  height: CGFloat(b[3]-b[1])/1000*CGFloat(cg.height))
+                let expanded = rect.insetBy(dx: -18, dy: -18).intersection(CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+                if let crop = cg.cropping(to: expanded) {
+                    let enlarged = UIImage(cgImage: crop)
+                    enlarged.draw(in: fitted(enlarged.size, into: CGRect(x: 230, y: 65, width: 390, height: 185)))
+                }
+                let box = CGRect(x: whole.minX+CGFloat(b[0])/1000*whole.width,
+                                 y: whole.minY+CGFloat(b[1])/1000*whole.height,
+                                 width: CGFloat(b[2]-b[0])/1000*whole.width,
+                                 height: CGFloat(b[3]-b[1])/1000*whole.height)
+                UIColor.systemOrange.setStroke(); let path = UIBezierPath(roundedRect: box, cornerRadius: 5)
+                path.lineWidth = 5; path.stroke()
+                draw("찾은 위치 확대", in: CGRect(x: 230, y: 14, width: 390, height: 40), size: 24)
+            } else {
+                draw("확실한 안내 위치가 없습니다", in: CGRect(x: 230, y: 65, width: 390, height: 160), size: 28)
+            }
+            draw(String(caption.prefix(150)), in: CGRect(x: 230, y: 270, width: 390, height: 180), size: 27)
+            draw("수신 화면의 축소·확대 안내", in: CGRect(x: 14, y: 438, width: 600, height: 32), size: 19)
+        }
+        enqueue(image)
+    }
+
+    private func fitted(_ size: CGSize, into rect: CGRect) -> CGRect {
+        let factor = min(rect.width/size.width, rect.height/size.height)
+        let fit = CGSize(width: size.width*factor, height: size.height*factor)
+        return CGRect(x: rect.midX-fit.width/2, y: rect.midY-fit.height/2, width: fit.width, height: fit.height)
+    }
+    private func render(_ paint: (UIGraphicsImageRendererContext) -> Void) -> UIImage {
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480), format: format).image(actions: paint)
+    }
+    private func draw(_ text: String, in rect: CGRect, size: CGFloat) {
+        let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byWordWrapping
+        (text as NSString).draw(in: rect, withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: .semibold),
+            .foregroundColor: UIColor.white, .paragraphStyle: paragraph])
+    }
+    private func enqueue(_ image: UIImage) {
+        guard let cg = image.cgImage else { return }
+        var buffer: CVPixelBuffer?
+        let options: [CFString: Any] = [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true]
+        guard CVPixelBufferCreate(kCFAllocatorDefault, cg.width, cg.height, kCVPixelFormatType_32ARGB,
+                                  options as CFDictionary, &buffer) == kCVReturnSuccess, let pixel = buffer else { return }
+        CVPixelBufferLockBaseAddress(pixel, [])
+        guard let address = CVPixelBufferGetBaseAddress(pixel), let context = CGContext(data: address, width: cg.width,
+            height: cg.height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel),
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) else {
+            CVPixelBufferUnlockBaseAddress(pixel, []); return
+        }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        CVPixelBufferUnlockBaseAddress(pixel, [])
+        var description: CMVideoFormatDescription?
+        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixel,
+            formatDescriptionOut: &description) == noErr, let format = description else { return }
+        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 30),
+            presentationTimeStamp: CMTime(seconds: CACurrentMediaTime(), preferredTimescale: 600), decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixel,
+            formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr,
+            let frame = sample else { return }
+        if bufferView.videoLayer.status == .failed { bufferView.videoLayer.flush() }
+        bufferView.videoLayer.enqueue(frame)
+    }
+}
+
+@MainActor private final class GuidanceBufferView: UIView {
+    override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
+    var videoLayer: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+}
+
+extension PiPGuidanceController: AVPictureInPictureControllerDelegate {
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        isActive = true; status = "작은 안내창 표시 중 · 실제 기기에서 지속 여부를 확인해야 합니다."
+    }
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        wantsStart = false; isActive = false; status = "작은 안내창이 닫혔습니다."
+    }
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+        wantsStart = false; isActive = false; status = "작은 안내창을 시작하지 못했습니다."
+    }
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(true)
+    }
+}
+
+extension PiPGuidanceController: AVPictureInPictureSampleBufferPlaybackDelegate {
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, setPlaying playing: Bool) {}
+    func pictureInPictureControllerTimeRangeForPlayback(_ pictureInPictureController: AVPictureInPictureController) -> CMTimeRange {
+        CMTimeRange(start: .zero, duration: .positiveInfinity)
+    }
+    func pictureInPictureControllerIsPlaybackPaused(_ pictureInPictureController: AVPictureInPictureController) -> Bool { false }
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {}
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+        skipByInterval skipInterval: CMTime, completion completionHandler: @escaping () -> Void) { completionHandler() }
+}

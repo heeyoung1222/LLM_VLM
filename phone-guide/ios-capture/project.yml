@@ -7,8 +7,8 @@ settings:
     SWIFT_VERSION: '5.0'
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: '1'
-    MARKETING_VERSION: '0.3'
-    CURRENT_PROJECT_VERSION: '3'
+    MARKETING_VERSION: '0.4'
+    CURRENT_PROJECT_VERSION: '4'
 configFiles:
   Debug: Private.xcconfig
   Release: Private.xcconfig
@@ -16,14 +16,25 @@ targets:
   PhoneGuideCapture:
     type: application
     platform: iOS
-    sources: [CaptureApp.swift]
+    sources: [CaptureApp.swift, CaptureRelayFeed.swift, PiPGuidanceController.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.phoneguide.capture
-        GENERATE_INFOPLIST_FILE: YES
+        GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: Phone Guide Capture
         INFOPLIST_KEY_UIRequiresFullScreen: YES
+    info:
+      path: GeneratedCapture-Info.plist
+      properties:
+        CFBundleDisplayName: Phone Guide Capture
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIBackgroundModes: [audio]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
     dependencies:
       - target: PhoneGuideBroadcast
   PhoneGuideBroadcast:
