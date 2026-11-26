@@ -31,8 +31,16 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     private var endpoint: URL?
     private var token = ""
     private var session: URLSession?
+    private var diagnosticOnly = false
+    private var diagnosticSamples = 0
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        diagnosticOnly = Bundle.main.object(forInfoDictionaryKey: "CaptureDiagnosticOnly") as? Bool == true
+        if diagnosticOnly {
+            diagnosticSamples = 0
+            logger.notice("Diagnostic broadcast started; no pixels encoded, no network")
+            return
+        }
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "RelayFrameURL") as? String,
               let url = URL(string: raw), url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil,
@@ -76,15 +84,18 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
 
     override func broadcastPaused() {
         logger.notice("Broadcast paused")
+        if diagnosticOnly { return }
         notifySuspended()
         resetCapture(active: false)
     }
     override func broadcastResumed() {
         logger.notice("Broadcast resumed")
+        if diagnosticOnly { return }
         resetCapture(active: true)
     }
     override func broadcastFinished() {
         logger.notice("Broadcast finished")
+        if diagnosticOnly { return }
         notifySuspended()
         resetCapture(active: false)
         lock.lock(); let timer = heartbeat; heartbeat = nil; lock.unlock()
@@ -95,6 +106,13 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
                                       with sampleBufferType: RPSampleBufferType) {
         guard sampleBufferType == .video else { return } // Never cache/upload audio.
+        if diagnosticOnly {
+            diagnosticSamples += 1
+            if diagnosticSamples == 1 || diagnosticSamples % 60 == 0 {
+                logger.notice("Diagnostic video callback count=\(self.diagnosticSamples); no pixel access or network")
+            }
+            return
+        }
         let captureTime = Int64(Date().timeIntervalSince1970 * 1000)
         lock.lock()
         guard active else { lock.unlock(); return }

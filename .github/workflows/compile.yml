@@ -25,6 +25,14 @@ jobs:
           mkdir -p build/package/Payload
           ditto build/Build/Products/Release-iphoneos/PhoneGuideBridge.app build/package/Payload/PhoneGuideBridge.app
           (cd build/package && zip -qr ../PhoneGuideBridge-unsigned.ipa Payload)
+      - name: Test native frame construction on iOS Simulator
+        working-directory: phone-guide/ios-capture
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; d=json.load(sys.stdin)["devices"]; print(next(v["udid"] for k in sorted(d,reverse=True) for v in d[k] if "iPhone" in v["name"] and v.get("isAvailable")))')
+          xcodebuild test -project PhoneGuideCapture.xcodeproj -scheme PhoneGuideCapture \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" -derivedDataPath build-simulator \
+            -resultBundlePath build-simulator/FrameFactoryTests.xcresult \
+            -parallel-testing-enabled NO -only-testing:PhoneGuideCaptureTests CODE_SIGNING_ALLOWED=NO
       - name: Run portable Swift contract tests
         working-directory: phone-guide/ios-bridge
         run: swiftc Sources/Command.swift Tests/ContractTests.swift -o /tmp/bridge-contract && /tmp/bridge-contract
@@ -35,5 +43,6 @@ jobs:
           path: |
             phone-guide/ios-capture/build/PhoneGuideCapture-unsigned.ipa
             phone-guide/ios-bridge/build/PhoneGuideBridge-unsigned.ipa
+            phone-guide/ios-capture/build-simulator/FrameFactoryTests.xcresult
 # Capture is built with inactive placeholders only. Configure its unsigned IPA
 # locally before signing; never put live relay tokens into public artifacts.

@@ -4,6 +4,7 @@ import AVFoundation
 import CoreMedia
 import CoreVideo
 import Combine
+import OSLog
 
 // Public AVKit sample-buffer PiP API; no camera, private API or invisible PiP.
 // The floating window shows a screen preview and enlarged target inside itself.
@@ -20,6 +21,19 @@ import Combine
     private var lastRenderedImage: UIImage?
     private var framesEnqueued = 0
     private var receivedGuides = 0
+    private let logger = Logger(subsystem: "org.phoneguide.capture", category: "display")
+    private var diagnosticSession = UUID().uuidString
+    private var eventSequence = 0
+    private var testFrame = 0
+    private var testing = false
+    private var lastEnqueueUptime: Double?
+    private var longestGap = 0.0
+    private var backgroundStarted: Double?
+    private var backgroundFrames = 0
+    @Published private(set) var profile: GuidanceBufferProfile = .sharedARGB
+    @Published private(set) var protectionEnabled = true
+    @Published private(set) var diagnosticSummary = "아직 시험하지 않았습니다."
+    @Published private(set) var referenceCard: UIImage?
     var sourceView: UIView { bufferView }
     var displayDiagnostic: [String: Any] {
         var ready = false
@@ -34,9 +48,9 @@ import Combine
         super.init()
         bufferView.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
         bufferView.videoLayer.videoGravity = .resizeAspect
-        // Guidance must remain visible while ReplayKit is recording. The server
-        // excludes our distinctive border from OCR instead of protecting video.
-        bufferView.videoLayer.preventsCapture = false
+        // A/B comparison keeps the original protection/timing/ARGB identical.
+        // Protection is an independent, explicit diagnostic branch.
+        bufferView.videoLayer.preventsCapture = true
         guard AVPictureInPictureController.isPictureInPictureSupported() else {
             status = "이 기기에서는 작은 영상 안내창을 지원하지 않습니다."; return
         }
@@ -59,15 +73,14 @@ import Combine
             let audio = AVAudioSession.sharedInstance()
             try audio.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
             try audio.setActive(true)
-        } catch { status = "안내창 재생 준비에 실패했습니다."; return }
-        wantsStart = true
-        frameTimer?.invalidate()
-        frameTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, let image = self.lastRenderedImage else { return }
-                self.pushFrame(image)
-            }
+        } catch {
+            let error = error as NSError
+            record("audio_failed", stage: error.domain, code: Int32(clamping: error.code))
+            status = "안내창 재생 준비에 실패했습니다."; return
         }
+        wantsStart = true
+        startFrameClock()
+        record("pip_requested")
         status = pip.isPictureInPicturePossible ? "작은 안내창을 여는 중" : "화면 안의 영상 미리보기가 준비되기를 기다립니다."
         startIfPossible()
     }
@@ -82,16 +95,97 @@ import Combine
         wantsStart = false
         frameTimer?.invalidate(); frameTimer = nil
         pip?.stopPictureInPicture()
+        record("stopped")
+    }
+
+    func prepareDisplayTest() {
+        guard !isActive, !wantsStart else { return }
+        testing = true; testFrame = 0
+        longestGap = 0; lastEnqueueUptime = nil
+        diagnosticSession = UUID().uuidString
+        record("test_inline")
+        showDisplayTest()
+        startFrameClock()
+    }
+
+    func selectProfile(_ selected: GuidanceBufferProfile) {
+        guard !isActive, !wantsStart, selected != profile else { return }
+        recordLayerFailure()
+        bufferView.videoLayer.flushAndRemoveImage()
+        profile = selected
+        testFrame = 0; lastRenderedImage = nil; longestGap = 0; lastEnqueueUptime = nil
+        diagnosticSession = UUID().uuidString
+        record("profile_changed")
+        showDisplayTest()
+    }
+
+    func setProtection(_ enabled: Bool) {
+        guard !isActive, !wantsStart else { return }
+        recordLayerFailure()
+        bufferView.videoLayer.flushAndRemoveImage()
+        testFrame = 0; lastRenderedImage = nil; longestGap = 0; lastEnqueueUptime = nil
+        diagnosticSession = UUID().uuidString
+        protectionEnabled = enabled
+        bufferView.videoLayer.preventsCapture = enabled
+        record("protection_changed")
+        showDisplayTest()
+    }
+
+    func sceneChanged(_ state: String) {
+        if state == "background" {
+            backgroundStarted = ProcessInfo.processInfo.systemUptime; backgroundFrames = 0
+        } else if state == "active", let started = backgroundStarted {
+            let elapsed = Int32(clamping: Int(ProcessInfo.processInfo.systemUptime-started))
+            record("background_return", stage: "enqueues_\(backgroundFrames)", code: elapsed)
+            backgroundStarted = nil
+        }
+        record("scene", stage: state)
+    }
+
+    private func startFrameClock() {
+        frameTimer?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.testing { self.showDisplayTest() }
+                else if let image = self.lastRenderedImage { self.pushFrame(image) }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        frameTimer = timer
+    }
+
+    private func record(_ event: String, stage: String = "", code: Int32 = 0, surface: Bool = false) {
+        eventSequence += 1
+        let bounds = bufferView.bounds
+        let linked = bufferView.window != nil
+        var ready = false
+        if #available(iOS 17.4, *) { ready = bufferView.videoLayer.isReadyForDisplay }
+        logger.notice("readiness session=\(self.diagnosticSession, privacy: .public) seq=\(self.eventSequence) ready=\(ready)")
+        logger.notice("event=\(event, privacy: .public) stage=\(stage, privacy: .public) code=\(code) session=\(self.diagnosticSession, privacy: .public) seq=\(self.eventSequence) uptime=\(ProcessInfo.processInfo.systemUptime) profile=\(self.profile.rawValue, privacy: .public) surface=\(surface) protected=\(self.protectionEnabled) pip=\(self.isActive) possible=\(self.pip?.isPictureInPicturePossible ?? false) layer=\(self.bufferView.videoLayer.status.rawValue) obscured=\(self.bufferView.videoLayer.isOutputObscuredDueToInsufficientExternalProtection) width=\(bounds.width) height=\(bounds.height) window=\(linked)")
+        if event == "frame_enqueued" {
+            logger.notice("card=display-v1 session=\(self.diagnosticSession, privacy: .public) frame=\(self.testFrame) enqueues=\(self.framesEnqueued) max_gap_ms=\(Int(self.longestGap*1000))")
+        }
+    }
+
+    private func recordLayerFailure() {
+        guard bufferView.videoLayer.status == .failed else { return }
+        let error = bufferView.videoLayer.error as NSError?
+        record("layer_failed", stage: error?.domain ?? "unknown", code: Int32(clamping: error?.code ?? 0))
     }
 
     func showDisplayTest() {
+        testFrame += 1
         let image = render { context in
             UIColor(red: 0.08, green: 0.17, blue: 0.26, alpha: 1).setFill()
             context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
-            draw("표시 시험", in: CGRect(x: 28, y: 70, width: 584, height: 65), size: 42)
-            draw("실제 카카오톡 화면이 아닙니다", in: CGRect(x: 28, y: 165, width: 584, height: 90), size: 29)
-            draw("이 시험은 창 표시만 확인합니다", in: CGRect(x: 28, y: 300, width: 584, height: 100), size: 25)
+            UIColor.systemRed.setFill(); context.fill(CGRect(x: 28, y: 26, width: 584, height: 55))
+            UIColor.systemBlue.setFill(); context.fill(CGRect(x: 28, y: 385, width: 584, height: 55))
+            draw("화면 표시 시험", in: CGRect(x: 28, y: 100, width: 584, height: 65), size: 42)
+            draw("네트워크 없는 시험 화면", in: CGRect(x: 28, y: 195, width: 584, height: 60), size: 29)
+            draw("프레임 \(testFrame)", in: CGRect(x: 28, y: 290, width: 584, height: 65), size: 36)
         }
+        referenceCard = image
         enqueue(image)
     }
 
@@ -172,37 +266,29 @@ import Combine
         pushFrame(image)
     }
     private func pushFrame(_ image: UIImage) {
-        guard let cg = image.cgImage else { return }
-        var buffer: CVPixelBuffer?
-        let options: [CFString: Any] = [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true]
-        guard CVPixelBufferCreate(kCFAllocatorDefault, cg.width, cg.height, kCVPixelFormatType_32BGRA,
-                                  options as CFDictionary, &buffer) == kCVReturnSuccess, let pixel = buffer else { return }
-        CVPixelBufferLockBaseAddress(pixel, [])
-        guard let address = CVPixelBufferGetBaseAddress(pixel), let context = CGContext(data: address, width: cg.width,
-            height: cg.height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel),
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else {
-            CVPixelBufferUnlockBaseAddress(pixel, []); return
+        guard let cg = image.cgImage else {
+            record("frame_failed", stage: "cgImage", code: -1); return
         }
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
-        CVPixelBufferUnlockBaseAddress(pixel, [])
-        var description: CMVideoFormatDescription?
-        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixel,
-            formatDescriptionOut: &description) == noErr, let format = description else { return }
-        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 30),
-            presentationTimeStamp: CMTime(seconds: CACurrentMediaTime(), preferredTimescale: 600), decodeTimeStamp: .invalid)
-        var sample: CMSampleBuffer?
-        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixel,
-            formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr,
-            let frame = sample else { return }
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(frame, createIfNecessary: true) {
-            let properties = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
-            CFDictionarySetValue(properties,
-                Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
-                Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+        do {
+            let result = try GuidanceFrameFactory.make(cgImage: cg, profile: profile,
+                presentationTime: CMTime(seconds: CACurrentMediaTime(), preferredTimescale: 600))
+            recordLayerFailure() // Preserve error before flushing.
+            if bufferView.videoLayer.status == .failed { bufferView.videoLayer.flush() }
+            bufferView.videoLayer.enqueue(result.sample)
+            framesEnqueued += 1
+            let now = ProcessInfo.processInfo.systemUptime
+            if let last = lastEnqueueUptime { longestGap = max(longestGap, now-last) }
+            lastEnqueueUptime = now
+            if backgroundStarted != nil { backgroundFrames += 1 }
+            record("frame_enqueued", surface: result.surfaceBacked)
+            diagnosticSummary = "출력 요청 \(framesEnqueued)회 · 실제 표시 여부는 별도 확인"
+        } catch let GuidanceFrameError.failure(stage, code) {
+            record("frame_failed", stage: stage, code: code)
+            diagnosticSummary = "출력 준비 실패: \(stage) (\(code))"
+        } catch {
+            record("frame_failed", stage: "unexpected", code: -1)
+            diagnosticSummary = "출력 준비 오류"
         }
-        if bufferView.videoLayer.status == .failed { bufferView.videoLayer.flush() }
-        bufferView.videoLayer.enqueue(frame)
-        framesEnqueued += 1
     }
 }
 
@@ -214,14 +300,18 @@ import Combine
 extension PiPGuidanceController: AVPictureInPictureControllerDelegate {
     func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         isActive = true; status = "작은 안내창 표시 중 · 실제 기기에서 지속 여부를 확인해야 합니다."
+        record("pip_started")
     }
     func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         frameTimer?.invalidate(); frameTimer = nil
         wantsStart = false; isActive = false; status = "작은 안내창이 닫혔습니다."
+        record("pip_stopped")
     }
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
         frameTimer?.invalidate(); frameTimer = nil
         wantsStart = false; isActive = false; status = "작은 안내창을 시작하지 못했습니다."
+        let failure = error as NSError
+        record("pip_failed", stage: failure.domain, code: Int32(clamping: failure.code))
     }
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {

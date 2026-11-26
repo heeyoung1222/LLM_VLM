@@ -7,8 +7,8 @@ settings:
     SWIFT_VERSION: '5.0'
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: '1'
-    MARKETING_VERSION: '0.6'
-    CURRENT_PROJECT_VERSION: '6'
+    MARKETING_VERSION: '0.7'
+    CURRENT_PROJECT_VERSION: '7'
 configFiles:
   Debug: Private.xcconfig
   Release: Private.xcconfig
@@ -16,7 +16,7 @@ targets:
   PhoneGuideCapture:
     type: application
     platform: iOS
-    sources: [CaptureApp.swift, CaptureRelayFeed.swift, PiPGuidanceController.swift]
+    sources: [CaptureApp.swift, CaptureRelayFeed.swift, PiPGuidanceController.swift, GuidanceFrameFactory.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.phoneguide.capture
@@ -33,6 +33,7 @@ targets:
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIBackgroundModes: [audio]
+        CaptureDiagnosticOnly: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
     dependencies:
@@ -54,8 +55,28 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RelayFrameURL: $(RELAY_FRAME_URL)
         RelaySourceToken: $(RELAY_SOURCE_TOKEN)
+        CaptureDiagnosticOnly: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
           NSExtensionAttributes:
             RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+  PhoneGuideCaptureTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: PhoneGuideCapture
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: org.phoneguide.capture.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/PhoneGuideCapture.app/PhoneGuideCapture
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  PhoneGuideCapture:
+    build:
+      targets:
+        PhoneGuideCapture: all
+    test:
+      targets: [PhoneGuideCaptureTests]

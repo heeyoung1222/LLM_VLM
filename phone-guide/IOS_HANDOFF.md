@@ -2,6 +2,48 @@
 
 # 실제 아이폰 원격 안내 — 계정·기기 검증 인계
 
+## 2026-11-27 재개 / 공유 버퍼 단일 진단
+
+사용자가 iPhone16 USB 연결을 확인해 재개했다. usbmux에서 iPhone17,3/iOS27.2 USB 연결을 확인했고 시작 시 5시간 잔여99%, 주간60%였다. 기존 원인/QA 담당을 재사용했다. 이전의 동일 USB syslog 수집은 반복하지 않았다. -15596의 공식 공개 정의와 이번 검정 창의 인과관계는 여전히 미확정이다.
+
+팀은 IOSurface backing 가설을 우선 시험하기로 합의했다. Apple QA1781은 CVPixelBufferCreate의 IOSurfaceProperties empty dictionary로 backing을 요청하는 방법을 설명하며, CVPixelBufferGetIOSurface의 nil/non-nil로 실제 backing을 구분할 수 있다. 이는 이번 PiP에서 반드시 필요하다는 직접 증명은 아니다. Apple WebKit CVUtilities.mm도 IOSurface pool과 in-memory pool을 이 키로 구분한다. 기존 0.5/0.6은 이 키가 없었다.
+
+0.7은 해결본이 아닌 네트워크 없는 표시 진단이다. GuidanceFrameFactory의 A/B는 ARGB/CGContext/PTS/duration/첨부키가 같고 B만 IOSurfaceProperties를 요청한다. 기본 B, 보호true, 1Hz를 사용한다. BGRA/DisplayImmediately/보호off/2Hz를 함께 바꾸지 않는다. 보호는 별도 고급 분기로만 바꾸고 PiP 실행 중 프로필/보호 변경을 금지한다. trial/session을 분리한다.
+
+host는 CaptureRelayFeed를 생성하지 않는다. 같은 고정 카드가 UIKit 원본과 영상 레이어에 각각 표시되며 PiP는 별도 버튼으로 시작한다. 빨강/파랑 띠와 증가 프레임 번호를 확인한다. 원본→영상→PiP→배경60초→ReplayKit 공존 순서이며 실패 시 다음 단계로 넘어가지 않는다. 실제 표시를 frames/ready만으로 자동 판정하지 않는다.
+
+host/extension Info에 CaptureDiagnosticOnly=true를 넣는다. extension은 credential 검증보다 먼저 분기하여 start/pause/resume/end와 video callback 수만 OSLog로 남긴다. 픽셀 접근·JPEG·timer·HTTP가 없어 죽은 터널/토큰/서버 없이 방송 공존을 확인할 수 있다. 이 빌드에서 카카오톡 안내나 화면 전송이 작동한다고 보고하지 않는다.
+
+네트워크 독립 OSLog는 trial/profile/card/단조 시각, frame/enqueue/최장gap, 장면/PiP/window/bounds, IOSurface 유무, 생성 단계 OSStatus, flush 전 layer 오류를 기록한다. 개인정보/계정/URL/토큰/원시 영상은 기록하지 않는다. 실패분기를 단계별로 분리하며 UIKit→영상 변환 코드는 iOS Simulator XCTest에서 실제 실행해 색상·방향·stride·크기·PTS·첨부키·B의 IOSurface backing을 검사한다. 시뮬레이터 통과도 실제 iPhone PiP 성공과 별개다.
+
+근거: https://developer.apple.com/library/archive/qa/qa1781/_index.html ; https://developer.apple.com/documentation/corevideo/cvpixelbuffergetiosurface%28_%3A%29 ; https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebCore/platform/graphics/cv/CVUtilities.mm .
+
+## 2026-11-26 USB 원인 조사 결과 / 다음 재개 지점
+
+사용자의 ‘진행해’ 승인으로 원인 담당과 QA 담당이 독립 검토했다. 시작 시 5시간 잔여19%, 조사 종료 후9%를 확인했다. 새 구현·빌드·설치·기기 설정 변경은 하지 않았다. 추가 설치 보류와 AGENTS.md의 팀 전체 중지 규칙을 유지한다.
+
+원인 담당이 기존 iPhone16의 PhoneGuideCapture syslog를 40초 동안 1회만 읽고 자동 종료했다. 1,497건 중 CoreMedia/PixelBufferSharing 오류 34건에서 `PixelBufferSharing: signalled err=-15596 at <>:752`를 관찰했다. 코드 의미와 검정 창의 인과관계는 미확정이다. 그 시간에 host suspend/background·decoder 실패·보호 가림 메시지는 관찰하지 못했지만 원인 배제 증거가 아니다. 로그 원문·개인정보·메모리 주소는 저장하지 않았다.
+
+QA 교차 검토: 기존 0.5 host polling/렌더 로그와 서버 access log가 없어 방송 수신과 host 수신/렌더를 구분할 수 없다. 0.6도 CGImage/PixelBuffer/CGContext/포맷/샘플 생성의 실패 guard가 조용히 반환하고, layer 오류를 보존하기 전 flush하며, 진단 전송은 preview 성공 경로에 묶여 있다. ready와 enqueue 수만으로 실제 표시를 판정하지 않는다.
+
+다음 재개 순서:
+1. 사용자 재개 승인과 get_usage_limits의 300분 잔여를 확인한다. 8% 이하이면 조사/빌드를 시작하지 않는다.
+2. 원인/구현 담당과 QA 담당을 재사용한다. PixelBufferSharing -15596의 공식/공개 1차 자료 의미를 검토하되 인과관계로 단정하지 않는다. 동일 USB 로그 반복 수집부터 하지 않는다.
+3. 한 진단 후보의 설계만 먼저 교차 검토한다: 네트워크 없는 고정 글씨/색상 → 앱 내부 → PiP → 배경60초 → ReplayKit 공존. 실패한 단계에서 멈춘다. 네트워크 성공 여부와 독립된 OSLog에 변환 단계/OSStatus, flush 전 layer error, bounds/window, PiP/장면 상태와 단조 시각을 남긴다. URL·토큰·개인 화면은 기록하지 않는다.
+4. 판정 기준과 다음 결정이 합의된 뒤에만 최소 진단 코드를 구현·검토·컴파일한다. 현재 0.6을 해결본으로 재설치시키지 않는다. 새 사용자 설치 요청은 개발팀의 준비가 끝난 최종 단계다.
+
+마지막 소스 원격 커밋은 4ee4d16(0.6 빌드 검증 기록), 실행45828106881 성공, local build/ios-run-45828106881이다. 로컬 AGENTS.md와 이 인계의 최신 규칙/조사 기록은 아직 전용 checkout에 동기화하지 않았다. 화면/토큰을 포함하지 않는 문서만 명시적으로 동기화한다. 프로젝트 서비스 식별은 loopback 8783=iphone_relay.py, 8784=serve_iphone_bridge.py, 20241/20242=프로젝트 cloudflared quick tunnel이다. 중지 때 포트 소유 프로세스와 명령을 재확인하며 다른 프로젝트/기기 서비스는 종료하지 않는다. 터널 종료 시 기존 개인 IPA endpoint가 무효가 될 수 있으므로 재개 때 기존 링크를 그대로 재사용하지 않는다.
+
+## 2026-11-26 사용자 지침 변경과 독립 팀 검토
+
+사용자는 개발을 단독 진행하지 말고 개발팀이 함께 판단하며, 불필요한 반복을 금지하고 5시간 사용 한도 잔여 8% 이하에서 일시중지하라고 지시했다. AGENTS.md에 지속 지침을 기록했다. 이번 확인은 300분 창 usedPercent=70, 잔여30%다. 이후 주요 작업 전후 확인하며 조건 충족 시 팀도 함께 중단하고 재개 지점을 저장한다. 자동 한도 초기화·구매는 하지 않는다.
+
+원인 담당과 QA 담당의 독립 검토에서 0.6 추가 설치 요청을 보류했다. 0.5의 PTS와 host clock은 공식 설명상 일치하며 시간축 오류가 확정 원인이 아니다. preventsCapture 역시 캡처 보호 설명만으로 실제 화면 검정의 원인이라고 확정할 수 없다. 0.6은 여러 변수를 함께 바꾼 미검증 후보다. 레이어 ready와 enqueue 횟수도 실제 글씨 표시의 증거가 아니다.
+
+다음 표시 게이트를 먼저 합의했다: 네트워크/방송 없는 앱 내부 고정 글씨·색상 → 같은 내용 PiP → 배경60초 → ReplayKit 동시 실행 → 실제 수신 화면/목표 강조/사용자 터치/중단 처리. 실패한 단계에서 멈춘다. 현재 showDisplayTest는 앱에서 노출되지 않고 진단은 네트워크 수신 성공 경로에 묶여 있어, 기존 빌드에서 원인 지점을 분리할 증거가 부족하다. 사용자에게 새 설치를 요청하기 전에 가능한 읽기 로그 조사와 진단 설계/독립 검토를 마친다. 이번 턴에는 새 앱 빌드·설정 변경·설치 요청을 하지 않았다.
+
+원인 담당은 이미 USB로 연결된 iPhone16(iOS27.2)의 Capture/Broadcast 프로세스 실행과 15초 host syslog 읽기 가능을 확인했다. 추가 신뢰나 사용자 조작을 요구하지 않았고 로그 원문/개인정보는 파일로 저장하지 않았다. CoreMedia/PixelBuffer 로그 존재만으로 출력 성공/실패를 판정하지 않는다. 다음에는 기존 앱 로그에서 프레임 생성/레이어 오류/배경 전환 중단을 분리해 읽기 검토한다.
+
 ## 2026-11-26 PiP 실기 확인과 Capture 0.5 보강
 
 ### 0.5 실기 결과와 0.6 출력 수정
@@ -120,3 +162,9 @@ Capture 0.4 후보 소스를 준비했다: 기존 ReplayKit extension과 동일 
 첫 실기 게이트: iPhone16 카카오톡 전면에서 PiP 60초 유지, 실제 목표 확대/강조, 직접 터치 후 갱신, 방송과 PiP 공존·자기 영상 재분석 방지, 창 닫기/방송 종료 시 이전 안내 폐기. 컴파일은 실기 성공이 아니다. 3일 계획은 1일차 이 표시 경로의 단일 게이트, 2일차 프로필 편집→사진 선택 대기→적용 흐름, 3일차 다른 네트워크·종료·재연결·사용성 검증으로 제한한다. 원래 버튼 위 직접 원이라는 조건을 충족했다고 주장하지 않는다.
 
 근거: https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/mobile/enhance-ios-remote-support-with-remote-guidance/ ; https://apps.apple.com/us/app/teamviewer-quicksupport/id661649585 ; https://github.com/Chedrian07/afm-screen-translator ; https://github.com/videosdk-live/videosdk-ios-pip-mode-example ; https://developer.apple.com/documentation/avkit/avpictureinpicturecontroller/contentsource-swift.class/init(samplebufferdisplaylayer:playbackdelegate:) .
+
+### 5시간 잔여8% 도달: 팀 전체 일시중지
+2026-11-26 get_usage_limits의 300분 usedPercent=92, 잔여8%를 확인해 작업을 중단했다. 원인/QA 에이전트는 모두 완료 상태를 확인하고 중지 처리했다. USB 1회 수집은 이미 자동 종료됐다. 이후 코드 수정/조사/빌드/새 설치를 진행하지 않았다.
+중단한 프로젝트 프로세스: 8783 / python.exe / 18260, 8784 / python.exe / 6840, 20241 / cloudflared.exe / 19944, 20242 / cloudflared.exe / 22392, Project AltServer / 18424.
+중지 후 남은 프로젝트 listener 포트: .
+재개는 사용자 지시와 한도 확인 후 위 재개 순서를 따른다. 서버/터널/다운로드 및 프로젝트 AltServer는 다시 준비해야 한다. 기존 임시 다운로드 주소와 IPA의 임시 endpoint 유효성을 가정하지 않는다. iPhone 화면 방송/작은 창은 PC 프로세스 종료만으로 종료를 보장할 수 없으며, 휴대폰 설정은 변경하지 않았다.
