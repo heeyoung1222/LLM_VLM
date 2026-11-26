@@ -10,6 +10,12 @@
 
 0.7은 해결본이 아닌 네트워크 없는 표시 진단이다. GuidanceFrameFactory의 A/B는 ARGB/CGContext/PTS/duration/첨부키가 같고 B만 IOSurfaceProperties를 요청한다. 기본 B, 보호true, 1Hz를 사용한다. BGRA/DisplayImmediately/보호off/2Hz를 함께 바꾸지 않는다. 보호는 별도 고급 분기로만 바꾸고 PiP 실행 중 프로필/보호 변경을 금지한다. trial/session을 분리한다.
 
+교차검토 후 커밋4fd69f2로 CI45858757020을 실행했다. Capture0.7(7)/Bridge컴파일, 실제 iOS Simulator XCTest3개(0fail), Swift계약검사가 통과했다. Native 로그에서 originalARGB surface=false / sharedARGB surface=true를 확인했다. 비정렬67x49 카드의 색상/방향/stride/PTS/첨부키도 통과했다. 산출물 host/extension의 CaptureDiagnosticOnly=true 및0.7(7)를 확인했다. build/ios-run-45858757020/diagnostic-validation.json에 개인정보 없는 검증결과가 있다. 실제 iPhone PiP 성공은 아직 아니다.
+
+검증 담당이 단일 진단 앱 전달에 동의했다. 시작 조건은 기존 화면 방송 완전 종료, 첫 게이트는 UIKit 원본/영상 카드만 비교이며 실패하면 PiP/방송으로 넘어가지 않는다. USB 앱 메타데이터에서 설치본0.5를 확인했다. AltStore 파일 공유 노출이 없어 직접 IPA 전달은 진행하지 않았다. 오프라인unsigned IPA를 별도 Diagnostic07 파일명으로 전달하고 외부 다운로드 SHA256일치를 검증했다. 임시 링크는 로컬 build/diagnostic07-download.json에만 보관하며 만료후재발급한다. 실제 안내 서버는 재시작하지 않았다. 프로젝트 AltServer/다운로드8784/터널20242만 기동했다.
+
+collect_pip_diagnostics.py는 기본45초/최대120초의메모리전용 USB 로그수집기로고정진단allowlist필드와공유오류숫자count만익명화요약한다. output요청과실제표시를구분한다. parser/PII차단/상한/모의자식정리self-test12건통과(스레드시작실패/읽기예외정리추가). 이 도구로 실제장치 로그는아직새로수집하지않았다. 다음 사용자확인은0.7설치후두카드이며, 그후에만정제진단과PiP단계를계속한다.
+
 host는 CaptureRelayFeed를 생성하지 않는다. 같은 고정 카드가 UIKit 원본과 영상 레이어에 각각 표시되며 PiP는 별도 버튼으로 시작한다. 빨강/파랑 띠와 증가 프레임 번호를 확인한다. 원본→영상→PiP→배경60초→ReplayKit 공존 순서이며 실패 시 다음 단계로 넘어가지 않는다. 실제 표시를 frames/ready만으로 자동 판정하지 않는다.
 
 host/extension Info에 CaptureDiagnosticOnly=true를 넣는다. extension은 credential 검증보다 먼저 분기하여 start/pause/resume/end와 video callback 수만 OSLog로 남긴다. 픽셀 접근·JPEG·timer·HTTP가 없어 죽은 터널/토큰/서버 없이 방송 공존을 확인할 수 있다. 이 빌드에서 카카오톡 안내나 화면 전송이 작동한다고 보고하지 않는다.
