@@ -154,7 +154,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.respond(200, self.server.state.current())
 
     def do_POST(self):
-        role = {'/frame': 'source', '/source-paused': 'source', '/source-session': 'source', '/heartbeat': 'source', '/bridge-status': 'bridge', '/ack': 'bridge', '/goal': 'bridge', '/observe': 'bridge', '/stop': 'either'}.get(self.path)
+        role = {'/frame': 'source', '/source-view-status': 'source', '/source-paused': 'source', '/source-session': 'source', '/heartbeat': 'source', '/bridge-status': 'bridge', '/ack': 'bridge', '/goal': 'bridge', '/observe': 'bridge', '/stop': 'either'}.get(self.path)
         if role is None:
             return self.respond(404, {'error': 'not_found'})
         allowed = (self.authorized('source') or self.authorized('bridge')) if role == 'either' else self.authorized(role)
@@ -162,6 +162,17 @@ class RelayHandler(BaseHTTPRequestHandler):
             return self.respond(401, {'error': 'unauthorized'})
         try:
             data = self.body()
+            if self.path == '/source-view-status':
+                if (set(data) != {'pip_active', 'ready', 'layer_status', 'obscured', 'frames', 'guides'}
+                        or any(type(data[k]) is not bool for k in ('pip_active', 'ready', 'obscured'))
+                        or any(type(data[k]) is not int or not 0 <= data[k] <= 9007199254740991
+                               for k in ('frames', 'guides', 'layer_status'))
+                        or data['layer_status'] > 2):
+                    raise ValueError('invalid display diagnostic')
+                with self.server.state.lock:
+                    self.server.state.source_view = dict(data)
+                    self.server.state.source_view_at = self.server.state.clock()
+                return self.respond(200, {'accepted': True})
             if self.path == '/source-paused':
                 session = data.get('session')
                 if not isinstance(session, str) or re.fullmatch(r'[0-9a-fA-F-]{36}', session) is None:

@@ -163,6 +163,17 @@ class HTTPTests(unittest.TestCase):
         self.assertFalse(self.request('/status', self.bridge)[1]['movement_enabled'])
         self.assertTrue(self.request('/status', self.bridge)[1]['active'])
 
+    def test_display_diagnostics_are_source_only_and_never_issue_movement(self):
+        report = {'pip_active': True, 'ready': True, 'layer_status': 1,
+                  'obscured': False, 'frames': 20, 'guides': 5}
+        self.assertEqual(self.request('/source-view-status', self.bridge, report)[0], 401)
+        for invalid in (dict(report, token='secret'), dict(report, frames=True), dict(report, layer_status=3)):
+            self.assertEqual(self.request('/source-view-status', self.source, invalid)[0], 400)
+        self.assertEqual(self.request('/source-view-status', self.source, report)[0], 200)
+        status = self.request('/status', self.bridge)[1]
+        self.assertEqual(status['source_view'], report)
+        self.assertFalse(status['movement_enabled'])
+
     def test_capture_lifecycle_role_and_metadata_validation(self):
         import hashlib
         session = '11111111-1111-1111-1111-111111111111'

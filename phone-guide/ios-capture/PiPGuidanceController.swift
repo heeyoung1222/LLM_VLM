@@ -16,14 +16,25 @@ import Combine
     private var pip: AVPictureInPictureController?
     private var possibility: NSKeyValueObservation?
     private var wantsStart = false
+    private var frameTimer: Timer?
+    private var lastRenderedImage: UIImage?
+    private var framesEnqueued = 0
+    private var receivedGuides = 0
     var sourceView: UIView { bufferView }
+    var displayDiagnostic: [String: Any] {
+        ["pip_active": isActive, "ready": bufferView.videoLayer.isReadyForDisplay,
+         "layer_status": bufferView.videoLayer.status.rawValue,
+         "obscured": bufferView.videoLayer.isOutputObscuredDueToInsufficientExternalProtection,
+         "frames": framesEnqueued, "guides": receivedGuides]
+    }
 
     override init() {
         super.init()
         bufferView.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
         bufferView.videoLayer.videoGravity = .resizeAspect
-        // Protect the guidance video from echoing into ReplayKit; actual PiP behavior is a device-test gate.
-        bufferView.videoLayer.preventsCapture = true
+        // Guidance must remain visible while ReplayKit is recording. The server
+        // excludes our distinctive border from OCR instead of protecting video.
+        bufferView.videoLayer.preventsCapture = false
         guard AVPictureInPictureController.isPictureInPictureSupported() else {
             status = "이 기기에서는 작은 영상 안내창을 지원하지 않습니다."; return
         }
@@ -48,6 +59,13 @@ import Combine
             try audio.setActive(true)
         } catch { status = "안내창 재생 준비에 실패했습니다."; return }
         wantsStart = true
+        frameTimer?.invalidate()
+        frameTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let image = self.lastRenderedImage else { return }
+                self.pushFrame(image)
+            }
+        }
         status = pip.isPictureInPicturePossible ? "작은 안내창을 여는 중" : "화면 안의 영상 미리보기가 준비되기를 기다립니다."
         startIfPossible()
     }
@@ -60,6 +78,7 @@ import Combine
 
     func stop() {
         wantsStart = false
+        frameTimer?.invalidate(); frameTimer = nil
         pip?.stopPictureInPicture()
     }
 
@@ -85,6 +104,7 @@ import Combine
     }
 
     func feed(jpeg: Data, targetBox: [Int]?, caption: String, fresh: Bool) {
+        receivedGuides += 1
         // Stale or missing input discards both the old image and old target.
         guard fresh else { showStatus(text: "화면 안내가 만료됐습니다. 새 화면을 기다립니다."); return }
         guard jpeg.count <= 3_000_000, let source = UIImage(data: jpeg), source.size.width > 0,
@@ -131,7 +151,14 @@ import Combine
     }
     private func render(_ paint: (UIGraphicsImageRendererContext) -> Void) -> UIImage {
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
-        return UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480), format: format).image(actions: paint)
+        return UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480), format: format).image { context in
+            paint(context)
+            // Distinctive four-sided marker lets the server mask this window
+            // from its own OCR/model input; never infer a target from PiP text.
+            UIColor(red: 0, green: 220.0/255, blue: 180.0/255, alpha: 1).setStroke()
+            let border = UIBezierPath(roundedRect: CGRect(x: 8, y: 8, width: 624, height: 464), cornerRadius: 16)
+            border.lineWidth = 16; border.stroke()
+        }
     }
     private func draw(_ text: String, in rect: CGRect, size: CGFloat) {
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byWordWrapping
@@ -139,15 +166,19 @@ import Combine
             .foregroundColor: UIColor.white, .paragraphStyle: paragraph])
     }
     private func enqueue(_ image: UIImage) {
+        lastRenderedImage = image
+        pushFrame(image)
+    }
+    private func pushFrame(_ image: UIImage) {
         guard let cg = image.cgImage else { return }
         var buffer: CVPixelBuffer?
         let options: [CFString: Any] = [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true]
-        guard CVPixelBufferCreate(kCFAllocatorDefault, cg.width, cg.height, kCVPixelFormatType_32ARGB,
+        guard CVPixelBufferCreate(kCFAllocatorDefault, cg.width, cg.height, kCVPixelFormatType_32BGRA,
                                   options as CFDictionary, &buffer) == kCVReturnSuccess, let pixel = buffer else { return }
         CVPixelBufferLockBaseAddress(pixel, [])
         guard let address = CVPixelBufferGetBaseAddress(pixel), let context = CGContext(data: address, width: cg.width,
             height: cg.height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel),
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) else {
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else {
             CVPixelBufferUnlockBaseAddress(pixel, []); return
         }
         context.draw(cg, in: CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
@@ -161,8 +192,15 @@ import Combine
         guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixel,
             formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr,
             let frame = sample else { return }
+        if let attachments = CMSampleBufferGetSampleAttachmentsArray(frame, createIfNecessary: true) {
+            let properties = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
+            CFDictionarySetValue(properties,
+                Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+        }
         if bufferView.videoLayer.status == .failed { bufferView.videoLayer.flush() }
         bufferView.videoLayer.enqueue(frame)
+        framesEnqueued += 1
     }
 }
 
@@ -176,9 +214,11 @@ extension PiPGuidanceController: AVPictureInPictureControllerDelegate {
         isActive = true; status = "작은 안내창 표시 중 · 실제 기기에서 지속 여부를 확인해야 합니다."
     }
     func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        frameTimer?.invalidate(); frameTimer = nil
         wantsStart = false; isActive = false; status = "작은 안내창이 닫혔습니다."
     }
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+        frameTimer?.invalidate(); frameTimer = nil
         wantsStart = false; isActive = false; status = "작은 안내창을 시작하지 못했습니다."
     }
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,

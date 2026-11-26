@@ -14,6 +14,7 @@ private final class CaptureNoRedirect: NSObject, URLSessionTaskDelegate {
     private let session = URLSession(configuration: .ephemeral, delegate: CaptureNoRedirect(), delegateQueue: nil)
     private var base: URL?
     private var token = ""
+    private var lastDisplayReport = 0.0
 
     func start(controller: PiPGuidanceController) {
         task?.cancel(); epoch += 1
@@ -50,6 +51,11 @@ private final class CaptureNoRedirect: NSObject, URLSessionTaskDelegate {
                     } else {
                         self.status = "새 화면 수신을 기다리고 있어요."
                         controller.showStatus(text: self.status)
+                    }
+                    if ProcessInfo.processInfo.systemUptime - self.lastDisplayReport >= 5,
+                       let report = try? JSONSerialization.data(withJSONObject: controller.displayDiagnostic) {
+                        self.lastDisplayReport = ProcessInfo.processInfo.systemUptime
+                        _ = try? await self.request("source-view-status", body: report)
                     }
                 } catch {
                     if Task.isCancelled || self.epoch != generation { return }

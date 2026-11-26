@@ -46,6 +46,8 @@ class RelayState:
         self.heartbeats = 0
         self.capture_state = None
         self.source_suspended = False
+        self.source_view = None
+        self.source_view_at = None
         self.command = self._command('clear', None, '화면 연결을 기다리고 있어요.')
 
     def _command(self, action, target, text):
@@ -324,6 +326,8 @@ class RelayState:
                     'server_time': self.clock(), 'source_age_ms': age,
                     'transport_age_ms': None if self.transport_seen is None else max(0, round((self.clock() - self.transport_seen) * 1000)),
                     'capture_version': self.capture_version,
+                    'source_view': self.source_view,
+                    'source_view_age_ms': None if self.source_view_at is None else max(0, round((self.clock()-self.source_view_at)*1000)),
                     'bridge_diagnostic': None if self.bridge_diagnostic is None else dict(self.bridge_diagnostic),
                     'bridge_diagnostic_age_ms': None if self.bridge_diagnostic_at is None else max(0, round((self.clock() - self.bridge_diagnostic_at) * 1000)),
                     'image_uploads': self.image_uploads, 'heartbeats': self.heartbeats,

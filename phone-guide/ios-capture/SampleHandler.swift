@@ -51,7 +51,7 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
         config.httpCookieStorage = nil
         session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         resetCapture(active: true)
-        logger.notice("Broadcast started, capture version 0.5")
+        logger.notice("Broadcast started, capture version 0.6")
         // A ReplayKit static screen may produce no further sample callbacks.
         // Send the latest memory-only JPEG independently of those callbacks.
         let timer = DispatchSource.makeTimerSource(queue: worker)
@@ -168,7 +168,7 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
         lock.unlock()
         var message: [String: Any] = [
             "frame_id": frameID, "captured_at": originalCaptureTime,
-            "frame_ref": digest, "client_version": "0.5", "capture_state": sourceState
+            "frame_ref": digest, "client_version": "0.6", "capture_state": sourceState
         ]
         if !lightweight {
             message["goal"] = "카카오톡 프로필 사진 변경"

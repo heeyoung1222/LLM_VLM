@@ -4,6 +4,16 @@
 
 ## 2026-11-26 PiP 실기 확인과 Capture 0.5 보강
 
+### 0.5 실기 결과와 0.6 출력 수정
+
+iPhone16에서 0.5 업데이트 메시지를 수신했고, 실제 카카오톡 편집 후보가 62초/13개 관찰에서 유효하게 유지됐다. 캡처 나이가 58초까지 증가해도 source_state=unchanged로 유지되고, 시계 변경 후 새 캡처도 도착했다. 이것은 서버 안내 유효성의 증거다. 사용자는 작은 창이 실제로도 검정이며 글씨가 전혀 보이지 않는다고 보고했다. PiP 내용 표시 성공은 아니다.
+
+0.6 후보는 preventsCapture=false, BGRA/little-endian 픽셀, DisplayImmediately 샘플 첨부, 2Hz 마지막 렌더 프레임 재출력으로 표시 경로를 보강한다. 원인 하나가 실기로 확정된 것은 아니다. 표시될 안내창에는 청록색 네 면 테두리를 넣고, 서버 OCR/모델 입력에서 그 테두리가 둘러싼 영역만 마스킹한다. 합성 검사에서 이동/축소/부분 재생 컨트롤/단색 사진 거절과 좌표 보존을 확인한다. 실제 창의 리사이즈/가림 조건은 새 실기 게이트다. raw 화면 수신과 안내창 내부 표시는 같은 성공 지표로 취급하지 않는다.
+
+source-view-status는 인증된 출처 역할만 허용하는 엄격한 필드 목록으로 PiP 활성, 레이어 준비/상태/보호 가림, 출력 프레임 수와 수신 안내 수만 보고한다. 이미지·OCR·계정·토큰을 진단에 넣지 않는다. 진단은 이동/클릭을 생성하지 않는다. 다음 검증에서는 ready/obscured/frames/guides와 실제 PiP 글씨/확대 영역을 함께 대조한다.
+
+출력 근거: https://developer.apple.com/documentation/avfoundation/avsamplebufferdisplaylayer/preventscapture ; https://developer.apple.com/documentation/coremedia/kcmsampleattachmentkey_displayimmediately .
+
 사용자가 iPhone16에서 0.4의 작은 PiP 창이 뜬다고 확인했다. 서버 수신 화면에서는 preventsCapture 때문에 PiP 영역이 검은 사각형으로 보이며, 처음에는 상단 편집 버튼을 가렸다. 창을 아래로 옮긴 뒤 상단 편집은 보이지만 아래 나와의 채팅/새 게시물을 가렸다. 실제 OCR의 고유한 상단 ‘프로필 편집’과 중하단 ‘AI 프로필 꾸미기’ 두 상자를 함께 확인하는 경로를 추가했다. 꾸미기 앞 별 아이콘이 > 또는 <로 인식되는 제한된 변형도 허용한다. 실제 수신 화면에서 model_called=false, mode=point, profile_decoration_layout을 확인했다. 원본 사진은 디스크/저장소에 보관하지 않았다. 아직 PiP에 목표 확대가 지속 표시된 실기 성공은 아니다.
 
 0.5는 ReplayKit 콜백에서 즉시 렌더한 독립 CGImage 한 장만 유지하고, 1초 worker가 최신 이미지를 JPEG로 만든다. 이전의 콜백 1초 제한으로 마지막 전환 프레임을 버릴 수 있던 경로를 제거했다. 원래 CMSampleBuffer나 원본 픽셀을 콜백 밖에서 참조하지 않는다. sample_seq/image_seq로 새 화면이 아직 인코딩 중이면 이전 후보를 숨긴다. 같은 캡처 시각을 새 시각으로 바꾸지 않는다.

@@ -4,6 +4,7 @@ import re
 import threading
 from model_guidance import infer_raw
 from screen_text import recognize, BLOCKED_PROMPTS
+from pip_visual_mask import mask_guidance_window
 
 MODEL = os.environ.get("PHONE_GUIDE_MODEL", "qwen3.5:2b")
 _diagnostic_lock = threading.Lock()
@@ -56,6 +57,12 @@ def analyze_ios(goal, previous, image):
         _diagnostics.update(ocr_count=0, edit=False, self_chat=False,
                             explicit_profile=False, blocked=False, model_called=False,
                             reason="unsupported_goal", model_timeout_seconds=6)
+    try:
+        image, excluded = mask_guidance_window(image)
+    except Exception:
+        # Mock OCR tests use non-images; real images were validated at ingress.
+        excluded = []
+    _diagnose(pip_regions=len(excluded))
     result = _analyze_ios(goal, previous, image)
     _diagnose(mode=result['mode'])
     return result
