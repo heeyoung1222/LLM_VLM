@@ -10,7 +10,7 @@
 
 인증된 0.5 출처의 방송 세션과 최신 샘플/이미지 일치 메시지가 3초 이내 도착할 때만 정지 화면의 시각 안내를 유지한다. 캡처 나이는 그대로 증가하며 fresh=false, display_valid=true, source_state=unchanged와 ‘화면 변화 대기 중’을 표시한다. 이는 새 캡처가 아니라 활성 출처가 보고한 마지막 변경 없는 화면이다. 새 샘플, pause/end, 끊김, 이전 세션의 지연 패킷은 이전 안내를 무효화한다. 중단 콜백 전송은 best effort이므로 서버 lease가 별도로 만료된다. 기존 0.3/0.4 메시지는 이 lease를 만들 수 없다. 모델 한 호출의 8초 예산과 BLE 이동 만료는 늘리지 않는다. 이 수정의 실기 CPU/메모리, 60초 유지, 직접 터치 직후 갱신, 중단 시험은 새 빌드 설치 후 검증해야 한다.
 
-개발 검사: 정지 60초/캡처 나이 보존/단절/인코딩 대기/중단·이전 패킷/세션 변경/구형 클라이언트/역할 분리/느린 분석을 포함해 검사했다. 주간 잔여는 2026-11-26 작업 중 65%로 확인했으며 잔여 8% 이하 중지 조건을 유지한다. 완료 후 RESTORE_AFTER_PROJECT.md에 따라 개발자 모드·프로젝트 앱 신뢰·AssistiveTouch 등 프로젝트 변경 설정을 복구한다. 기존 VPN은 임의 변경하지 않는다.
+개발 검사: 정지 60초/캡처 나이 보존/단절/인코딩 대기/중단·이전 패킷/세션 변경/구형 클라이언트/역할 분리/느린 분석을 포함한 Python 94건이 통과했다. Actions 실행 45826109599에서 iOS Capture 0.5(5), Bridge, Swift 계약 검사가 통과했다. 로컬 build/ios-run-45826109599에 unsigned 산출물을 보관했다. 기존 실행 중 터널 주소·역할 토큰으로 개인 IPA를 설정했고 외부 다운로드의 SHA256 일치, 서버 health, AltServer 실행을 확인했다. 서버는 observe 모드로 복원했다. 0.5를 iPhone16에 실제 설치하고 60초 안내 유지·터치 후 변경·방송 종료를 확인하는 것은 남아 있다. 주간 잔여는 2026-11-26 작업 중 65%로 확인했으며 잔여 8% 이하 중지 조건을 유지한다. 완료 후 RESTORE_AFTER_PROJECT.md에 따라 개발자 모드·프로젝트 앱 신뢰·AssistiveTouch 등 프로젝트 변경 설정을 복구한다. 기존 VPN은 임의 변경하지 않는다.
 
 공식 수명/렌더 근거: https://developer.apple.com/documentation/replaykit/rpbroadcastsamplehandler/processsamplebuffer(_:with:) ; https://developer.apple.com/documentation/coreimage/cicontext/createcgimage(_:from:format:colorspace:deferred:) .
 
