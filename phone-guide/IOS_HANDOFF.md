@@ -12,6 +12,8 @@ iPhone16에서 0.5 업데이트 메시지를 수신했고, 실제 카카오톡 �
 
 source-view-status는 인증된 출처 역할만 허용하는 엄격한 필드 목록으로 PiP 활성, 레이어 준비/상태/보호 가림, 출력 프레임 수와 수신 안내 수만 보고한다. 이미지·OCR·계정·토큰을 진단에 넣지 않는다. 진단은 이동/클릭을 생성하지 않는다. 다음 검증에서는 ready/obscured/frames/guides와 실제 PiP 글씨/확대 영역을 함께 대조한다.
 
+0.6 Python 98건 통과. 최초 빌드 45827916512는 isReadyForDisplay의 iOS17.4 가용성 검사 누락으로 실패했고 수정했다. 실행 45828106881에서 Capture0.6(6)/Bridge/Swift 계약 검사가 통과했다. build/ios-run-45828106881에 산출물을 보관했다. 서버 수정 적용과 observe 모드 복원, 기존 터널로 개인 설정 IPA 준비를 완료했다. 사용자 기기에 표시되는 글씨 확인은 여전히 남아 있으며 재설치 요청 전에 개발팀 측 다운로드 바이트 일치 검증까지 수행한다.
+
 출력 근거: https://developer.apple.com/documentation/avfoundation/avsamplebufferdisplaylayer/preventscapture ; https://developer.apple.com/documentation/coremedia/kcmsampleattachmentkey_displayimmediately .
 
 사용자가 iPhone16에서 0.4의 작은 PiP 창이 뜬다고 확인했다. 서버 수신 화면에서는 preventsCapture 때문에 PiP 영역이 검은 사각형으로 보이며, 처음에는 상단 편집 버튼을 가렸다. 창을 아래로 옮긴 뒤 상단 편집은 보이지만 아래 나와의 채팅/새 게시물을 가렸다. 실제 OCR의 고유한 상단 ‘프로필 편집’과 중하단 ‘AI 프로필 꾸미기’ 두 상자를 함께 확인하는 경로를 추가했다. 꾸미기 앞 별 아이콘이 > 또는 <로 인식되는 제한된 변형도 허용한다. 실제 수신 화면에서 model_called=false, mode=point, profile_decoration_layout을 확인했다. 원본 사진은 디스크/저장소에 보관하지 않았다. 아직 PiP에 목표 확대가 지속 표시된 실기 성공은 아니다.
