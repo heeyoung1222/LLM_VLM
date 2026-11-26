@@ -22,7 +22,9 @@ import Combine
     private var receivedGuides = 0
     var sourceView: UIView { bufferView }
     var displayDiagnostic: [String: Any] {
-        ["pip_active": isActive, "ready": bufferView.videoLayer.isReadyForDisplay,
+        var ready = false
+        if #available(iOS 17.4, *) { ready = bufferView.videoLayer.isReadyForDisplay }
+        return ["pip_active": isActive, "ready": ready,
          "layer_status": bufferView.videoLayer.status.rawValue,
          "obscured": bufferView.videoLayer.isOutputObscuredDueToInsufficientExternalProtection,
          "frames": framesEnqueued, "guides": receivedGuides]

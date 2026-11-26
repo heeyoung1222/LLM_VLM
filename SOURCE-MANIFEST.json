@@ -41,7 +41,7 @@
   "phone-guide/ios-capture/.gitignore": "8c1d0de7f89f1f26c41b29c3e1d5d6e58b2e998abe86c0cf8423120a44d2fd48",
   "phone-guide/ios-capture/CaptureApp.swift": "6a082108c3f1311871eda6b5b43afe9a9993e96c8328e81cb25065a6af185ecc",
   "phone-guide/ios-capture/CaptureRelayFeed.swift": "53d65b15c5bd5bd8c0cc36ccd05b8d36368c638fb9d965ac920c3fc85b788170",
-  "phone-guide/ios-capture/PiPGuidanceController.swift": "c44ede5cdb33321592864276167f03859658526b17c2399a044366afb7734c87",
+  "phone-guide/ios-capture/PiPGuidanceController.swift": "bc0446191bf66bc11c30069051812347a2d1748dbf06a4dea424f6862e2fd913",
   "phone-guide/ios-capture/Private.example.xcconfig": "4e8ecf572f32b300611b887ef1bc04b203dd6c0732b897dcfbabd181591adc15",
   "phone-guide/ios-capture/README.md": "5504423dfe463406a005a1de1aa812a24e51a7ddaa5215e7a4c6bba9fd113416",
   "phone-guide/ios-capture/SampleHandler.swift": "7b689ab5378c67f69d4e5ea544509140e22ff1a4cfcc93efe21a0bb4358b2aa7",
