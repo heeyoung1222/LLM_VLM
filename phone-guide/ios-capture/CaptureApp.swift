@@ -1,15 +1,34 @@
 import SwiftUI
 import ReplayKit
 
-// Diagnostic only: no CaptureRelayFeed or HTTP session. The same fixed card is
-// compared in UIKit, the inline video layer, then PiP independently.
+// Live mode keeps the device-verified frame factory, 1 Hz and protection.
+// Diagnostic cards remain available without starting a network task.
 @main struct CaptureApp: App {
     @StateObject private var pip = PiPGuidanceController()
+    @StateObject private var relay = CaptureRelayFeed()
+    @State private var diagnostic = false
     @Environment(\.scenePhase) private var scenePhase
     var body: some Scene {
         WindowGroup {
             ScrollView {
                 VStack(spacing: 18) {
+                    if !diagnostic {
+                        Text("화면 도우미").font(.largeTitle.bold())
+                        PiPSource(controller: pip).aspectRatio(4.0/3, contentMode: .fit)
+                            .frame(height: 210).background(Color.black)
+                        Button("1. 안내 시작") {
+                            pip.beginLiveGuidance()
+                            relay.start(controller: pip)
+                            pip.startPiP()
+                        }.font(.title2).disabled(pip.isActive)
+                        Text("2. 화면 방송을 시작하세요.")
+                        BroadcastPicker().frame(width: 80, height: 80)
+                        Text("3. 카카오톡에서 내 프로필을 여세요. 작은 창은 아래쪽에 두세요.")
+                            .multilineTextAlignment(.center)
+                        Text(relay.status).font(.footnote)
+                        Button("안내 종료") { relay.stop(); pip.endLiveGuidance() }
+                        Text("화면 방송은 iPhone에서 별도로 종료하세요.").font(.footnote)
+                    } else {
                     Text("화면 표시 확인").font(.largeTitle.bold())
                     Text("네트워크 없이 표시만 확인합니다.")
                     HStack {
@@ -42,16 +61,27 @@ import ReplayKit
                         Text(pip.diagnosticSummary).font(.caption)
                     }
                     DisclosureGroup("방송 동시 확인 · 앞 단계 통과 후") {
-                        Text("방송 중에도 시험 글씨가 유지되는지 확인합니다. 이 진단 앱은 화면을 PC로 전송하지 않습니다.")
+                        Text("방송을 시작하면 화면이 PC로 전송됩니다. 표시 시험만 할 때는 방송하지 마세요.")
                             .font(.footnote)
                         BroadcastPicker().frame(width: 80, height: 80)
                     }
                     Button("작은 창 종료") { pip.stop() }
                     Text("화면 방송은 iPhone에서 별도로 종료하세요.").font(.footnote)
-                    Text("0.7 표시 진단 · 카카오톡 안내 완성본이 아닙니다.")
+                    }
+                    Button(diagnostic ? "실제 안내로 돌아가기" : "표시 시험 열기") {
+                        relay.stop(notifyServer: !diagnostic)
+                        pip.endLiveGuidance()
+                        diagnostic.toggle()
+                        if diagnostic { pip.prepareDisplayTest() }
+                        else { pip.beginLiveGuidance() }
+                    }.disabled(pip.isActive)
+                    Text("0.8 · 작은 창 안의 확대 안내 · 자동으로 누르지 않습니다.")
                         .font(.footnote).foregroundColor(.secondary)
                 }.padding(24)
-            }.onAppear { pip.prepareDisplayTest() }
+            }.onAppear { if diagnostic { pip.prepareDisplayTest() } else { pip.beginLiveGuidance() } }
+             .onChange(of: pip.isActive) { active in
+                 if !active && !diagnostic { relay.stop(); pip.endLiveGuidance() }
+             }
              .onChange(of: scenePhase) { phase in
                  switch phase {
                  case .active: pip.sceneChanged("active")
@@ -74,7 +104,7 @@ struct BroadcastPicker: UIViewRepresentable {
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
         let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 80, height: 80))
         picker.backgroundColor = .white; picker.tintColor = .systemBlue; picker.layer.cornerRadius = 16
-        picker.accessibilityLabel = "표시 시험용 화면 방송 시작"
+        picker.accessibilityLabel = "화면 방송 시작"
         picker.preferredExtension = Bundle.main.bundleIdentifier! + ".broadcast"
         picker.showsMicrophoneButton = false
         return picker

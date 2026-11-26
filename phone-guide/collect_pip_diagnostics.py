@@ -21,7 +21,7 @@ MAX_LINE = 65536
 MAX_TRIALS = 32
 MAX_TRANSITIONS = 80
 SESSION = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z')
-EVENTS = frozenset(('audio_failed', 'pip_requested', 'stopped', 'test_inline',
+EVENTS = frozenset(('audio_failed', 'pip_requested', 'stopped', 'test_inline', 'live_started',
     'profile_changed', 'protection_changed', 'background_return', 'scene',
     'layer_failed', 'frame_enqueued', 'frame_failed', 'pip_started', 'pip_stopped', 'pip_failed'))
 STAGES = frozenset(('', 'cgImage', 'unexpected', 'unknown', 'active', 'inactive', 'background',
@@ -85,7 +85,7 @@ class DiagnosticSummary:
         if subsystem != 'org.phoneguide.capture' or label.get('category') != 'display':
             self.ignored_rows += 1
             return
-        if not message.startswith(('event=', 'readiness ', 'card=display-v1 ')):
+        if not message.startswith(('event=', 'readiness ', 'card=display-v1 ', 'card=live ')):
             self.ignored_rows += 1
             return
         # Tokens are never copied to output wholesale; every emitted field below
@@ -95,7 +95,7 @@ class DiagnosticSummary:
         if not SESSION.fullmatch(session):
             self.invalid_rows += 1
             return
-        is_card = message.startswith('card=display-v1 ')
+        is_card = message.startswith(('card=display-v1 ', 'card=live '))
         is_ready = message.startswith('readiness ')
         event = fields.get('event')
         sequence = integer(fields.get('seq'))
@@ -114,11 +114,12 @@ class DiagnosticSummary:
                 'failure_counts': Counter(), 'transitions': [],
                 'max_gap_ms': None, 'card_frame_first': None, 'card_frame_last': None,
                 'enqueues_counter_first': None, 'enqueues_counter_last': None,
+                'source_frame_first': None, 'source_frame_last': None,
                 'geometry_last': None,
             }
         trial = self.trials[session]
         if is_card:
-            for source, target in (('frame', 'card_frame'), ('enqueues', 'enqueues_counter')):
+            for source, target in (('frame', 'card_frame'), ('enqueues', 'enqueues_counter'), ('source_frame_id', 'source_frame')):
                 value = integer(fields.get(source))
                 if value is not None:
                     if trial[target + '_first'] is None:
@@ -281,6 +282,14 @@ class ParserSelfTests(unittest.TestCase):
         encoded = json.dumps(summary.report())
         for private in ('SECRET', self.session, 'PRIVATE_PATH', 'pid', 'DEVICE_SECRET'):
             self.assertNotIn(private, encoded)
+
+    def test_live_frame_correlation_is_numeric_only(self):
+        summary = DiagnosticSummary()
+        summary.accept_line(self.line(f'card=live session={self.session} frame=0 source_frame_id=123456 enqueues=12 max_gap_ms=1001 token=PRIVATE'))
+        result = summary.report()
+        self.assertNotIn('PRIVATE', json.dumps(result))
+        trial = result['trials'][0]
+        self.assertEqual(trial['source_frame_last'], 123456)
 
     def test_readiness_card_and_failure_fields(self):
         summary = DiagnosticSummary()

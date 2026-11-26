@@ -7,8 +7,8 @@ settings:
     SWIFT_VERSION: '5.0'
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: '1'
-    MARKETING_VERSION: '0.7'
-    CURRENT_PROJECT_VERSION: '7'
+    MARKETING_VERSION: '0.8'
+    CURRENT_PROJECT_VERSION: '8'
 configFiles:
   Debug: Private.xcconfig
   Release: Private.xcconfig
@@ -33,7 +33,7 @@ targets:
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIBackgroundModes: [audio]
-        CaptureDiagnosticOnly: true
+        CaptureDiagnosticOnly: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
     dependencies:
@@ -55,7 +55,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RelayFrameURL: $(RELAY_FRAME_URL)
         RelaySourceToken: $(RELAY_SOURCE_TOKEN)
-        CaptureDiagnosticOnly: true
+        CaptureDiagnosticOnly: false
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler

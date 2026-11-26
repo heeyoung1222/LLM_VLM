@@ -30,6 +30,7 @@ import OSLog
     private var longestGap = 0.0
     private var backgroundStarted: Double?
     private var backgroundFrames = 0
+    private var inputFrameID: Int64?
     @Published private(set) var profile: GuidanceBufferProfile = .sharedARGB
     @Published private(set) var protectionEnabled = true
     @Published private(set) var diagnosticSummary = "아직 시험하지 않았습니다."
@@ -108,6 +109,27 @@ import OSLog
         startFrameClock()
     }
 
+    func beginLiveGuidance() {
+        guard !isActive, !wantsStart else { return }
+        testing = false; testFrame = 0; inputFrameID = nil
+        referenceCard = nil; lastRenderedImage = nil
+        recordLayerFailure()
+        bufferView.videoLayer.flushAndRemoveImage()
+        profile = .sharedARGB; protectionEnabled = true
+        bufferView.videoLayer.preventsCapture = true
+        diagnosticSession = UUID().uuidString
+        record("live_started")
+        showStatus(text: "화면 방송과 연결을 기다리고 있어요.")
+        startFrameClock()
+    }
+
+    func endLiveGuidance() {
+        testing = false; inputFrameID = nil; referenceCard = nil
+        lastRenderedImage = nil
+        showStatus(text: "안내를 종료했어요.")
+        stop()
+    }
+
     func selectProfile(_ selected: GuidanceBufferProfile) {
         guard !isActive, !wantsStart, selected != profile else { return }
         recordLayerFailure()
@@ -164,7 +186,7 @@ import OSLog
         logger.notice("readiness session=\(self.diagnosticSession, privacy: .public) seq=\(self.eventSequence) ready=\(ready)")
         logger.notice("event=\(event, privacy: .public) stage=\(stage, privacy: .public) code=\(code) session=\(self.diagnosticSession, privacy: .public) seq=\(self.eventSequence) uptime=\(ProcessInfo.processInfo.systemUptime) profile=\(self.profile.rawValue, privacy: .public) surface=\(surface) protected=\(self.protectionEnabled) pip=\(self.isActive) possible=\(self.pip?.isPictureInPicturePossible ?? false) layer=\(self.bufferView.videoLayer.status.rawValue) obscured=\(self.bufferView.videoLayer.isOutputObscuredDueToInsufficientExternalProtection) width=\(bounds.width) height=\(bounds.height) window=\(linked)")
         if event == "frame_enqueued" {
-            logger.notice("card=display-v1 session=\(self.diagnosticSession, privacy: .public) frame=\(self.testFrame) enqueues=\(self.framesEnqueued) max_gap_ms=\(Int(self.longestGap*1000))")
+            logger.notice("card=\(self.testing ? "display-v1" : "live", privacy: .public) session=\(self.diagnosticSession, privacy: .public) frame=\(self.testFrame) source_frame_id=\(self.inputFrameID ?? -1) enqueues=\(self.framesEnqueued) max_gap_ms=\(Int(self.longestGap*1000))")
         }
     }
 
@@ -190,6 +212,10 @@ import OSLog
     }
 
     func showStatus(text: String) {
+        inputFrameID = nil
+        lastRenderedImage = nil
+        recordLayerFailure()
+        bufferView.videoLayer.flushAndRemoveImage()
         let image = render { context in
             UIColor(white: 0.10, alpha: 1).setFill()
             context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
@@ -199,7 +225,9 @@ import OSLog
         enqueue(image)
     }
 
-    func feed(jpeg: Data, targetBox: [Int]?, caption: String, fresh: Bool) {
+    func feed(jpeg: Data, targetBox: [Int]?, caption: String, fresh: Bool, sourceFrameID: Int64? = nil) {
+        testing = false
+        inputFrameID = sourceFrameID
         receivedGuides += 1
         // Stale or missing input discards both the old image and old target.
         guard fresh else { showStatus(text: "화면 안내가 만료됐습니다. 새 화면을 기다립니다."); return }
