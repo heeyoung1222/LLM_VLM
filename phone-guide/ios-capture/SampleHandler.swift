@@ -11,9 +11,12 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     private let worker = DispatchQueue(label: "phoneguide.capture")
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var active = false
-    private var encodingBusy = false
     private var uploadBusy = false
-    private var lastEncode = 0.0
+    private var latestFrame: CGImage?
+    private var latestCaptureTime: Int64 = 0
+    private var sampleSequence: Int64 = 0
+    private var imageSequence: Int64 = 0
+    private var captureSession = UUID().uuidString
     private var cachedJPEG: Data?
     private var cachedDigest = ""
     private var acknowledgedDigest = ""
@@ -48,7 +51,7 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
         config.httpCookieStorage = nil
         session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         resetCapture(active: true)
-        logger.notice("Broadcast started, capture version 0.3")
+        logger.notice("Broadcast started, capture version 0.5")
         // A ReplayKit static screen may produce no further sample callbacks.
         // Send the latest memory-only JPEG independently of those callbacks.
         let timer = DispatchSource.makeTimerSource(queue: worker)
@@ -61,9 +64,11 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     private func resetCapture(active newActive: Bool) {
         lock.lock()
         active = newActive; generation += 1
+        captureSession = UUID().uuidString
+        latestFrame = nil; latestCaptureTime = 0; sampleSequence = 0; imageSequence = 0
         cachedJPEG = nil; capturedAt = 0
         cachedDigest = ""; acknowledgedDigest = ""; failures = 0; nextAttempt = 0
-        encodingBusy = false; uploadBusy = false; lastEncode = 0
+        uploadBusy = false
         let task = uploadTask; uploadTask = nil
         lock.unlock()
         task?.cancel()
@@ -71,6 +76,7 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
 
     override func broadcastPaused() {
         logger.notice("Broadcast paused")
+        notifySuspended()
         resetCapture(active: false)
     }
     override func broadcastResumed() {
@@ -79,6 +85,7 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     }
     override func broadcastFinished() {
         logger.notice("Broadcast finished")
+        notifySuspended()
         resetCapture(active: false)
         lock.lock(); let timer = heartbeat; heartbeat = nil; lock.unlock()
         timer?.setEventHandler {}; timer?.cancel()
@@ -88,22 +95,19 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
                                       with sampleBufferType: RPSampleBufferType) {
         guard sampleBufferType == .video else { return } // Never cache/upload audio.
-        let now = ProcessInfo.processInfo.systemUptime
         let captureTime = Int64(Date().timeIntervalSince1970 * 1000)
         lock.lock()
-        guard active, !encodingBusy, now - lastEncode >= 1.0 else { lock.unlock(); return }
-        encodingBusy = true; lastEncode = now
+        guard active else { lock.unlock(); return }
         let epoch = generation
+        sampleSequence += 1
+        let sequence = sampleSequence
+        latestFrame = nil
         lock.unlock()
         // ReplayKit owns sampleBuffer only until this callback returns.
-        // Encode synchronously within that lifetime; only JPEG Data survives.
-        // Upload runs independently on the heartbeat worker.
+        // Render an owned, scaled image within that lifetime. Keep only the
+        // newest image; the worker encodes it at 1 Hz without dropping the final
+        // callback of a transition. No ReplayKit buffer survives this callback.
         autoreleasepool {
-                defer {
-                    self.lock.lock()
-                    if self.generation == epoch { self.encodingBusy = false }
-                    self.lock.unlock()
-                }
                 self.lock.lock(); let allowed = self.active && self.generation == epoch; self.lock.unlock()
                 guard allowed, let pixel = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
                 var image = CIImage(cvPixelBuffer: pixel)
@@ -116,33 +120,55 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
                 let scale = min(1, 1024 / max(extent.width, extent.height))
                 image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
                 guard let color = CGColorSpace(name: CGColorSpace.sRGB),
-                      let jpeg = self.context.jpegRepresentation(of: image, colorSpace: color,
-                        options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.7]) else { return }
-                let digest = SHA256.hash(data: jpeg).map { String(format: "%02x", $0) }.joined()
+                      let owned = self.context.createCGImage(image, from: image.extent,
+                        format: .RGBA8, colorSpace: color, deferred: false) else { return }
                 self.lock.lock()
                 if self.active && self.generation == epoch {
-                    self.cachedJPEG = jpeg; self.capturedAt = captureTime
-                    self.cachedDigest = digest
+                    self.latestFrame = owned; self.latestCaptureTime = captureTime
+                    // Callback methods are serial; sequence names this owned image.
+                    assert(self.sampleSequence == sequence)
                 }
                 self.lock.unlock()
         }
     }
 
     private func sendHeartbeat() {
+        // Timer is serial, encoding uses our own CGImage, never a ReplayKit buffer.
         lock.lock()
-        guard active, !uploadBusy, ProcessInfo.processInfo.systemUptime >= nextAttempt, let jpeg = cachedJPEG,
+        guard active, !uploadBusy, ProcessInfo.processInfo.systemUptime >= nextAttempt,
+              let frame = latestFrame else { lock.unlock(); return }
+        let encodingEpoch = generation
+        let sequence = sampleSequence
+        let timestamp = latestCaptureTime
+        let needsEncoding = cachedJPEG == nil || imageSequence != sequence
+        lock.unlock()
+        if needsEncoding {
+            guard let color = CGColorSpace(name: CGColorSpace.sRGB),
+                  let jpeg = context.jpegRepresentation(of: CIImage(cgImage: frame), colorSpace: color,
+                    options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.7]) else { return }
+            let digest = SHA256.hash(data: jpeg).map { String(format: "%02x", $0) }.joined()
+            lock.lock()
+            if active && generation == encodingEpoch {
+                cachedJPEG = jpeg; capturedAt = timestamp; cachedDigest = digest; imageSequence = sequence
+            }
+            lock.unlock()
+        }
+        lock.lock()
+        guard active, generation == encodingEpoch, !uploadBusy, let jpeg = cachedJPEG,
               let endpoint = endpoint, let session = session else { lock.unlock(); return }
         let epoch = generation
         let originalCaptureTime = capturedAt
         let digest = cachedDigest
         let lightweight = !digest.isEmpty && acknowledgedDigest == digest
+        let sourceState: [String: Any] = ["session": captureSession,
+            "sample_seq": sampleSequence, "image_seq": imageSequence]
         lastID = max(lastID + 1, Int64(Date().timeIntervalSince1970 * 1000))
         let frameID = lastID
         uploadBusy = true
         lock.unlock()
         var message: [String: Any] = [
             "frame_id": frameID, "captured_at": originalCaptureTime,
-            "frame_ref": digest, "client_version": "0.3"
+            "frame_ref": digest, "client_version": "0.5", "capture_state": sourceState
         ]
         if !lightweight {
             message["goal"] = "카카오톡 프로필 사진 변경"
@@ -195,6 +221,23 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
             task.resume()
         } else { task.cancel() }
         lock.unlock()
+    }
+
+    private func notifySuspended() {
+        lock.lock()
+        let identifier = captureSession
+        let destination = endpoint?.deletingLastPathComponent().appendingPathComponent("source-paused")
+        let credential = token
+        lock.unlock()
+        guard let destination else { return }
+        var request = URLRequest(url: destination, timeoutInterval: 3)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + credential, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["session": identifier])
+        // Best effort: termination may cancel this; the server's 3 s source
+        // lease still expires independently if no more active messages arrive.
+        session?.dataTask(with: request).resume()
     }
 
     private func releaseUpload(epoch: Int) {

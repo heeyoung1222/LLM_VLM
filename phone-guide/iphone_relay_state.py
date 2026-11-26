@@ -44,6 +44,8 @@ class RelayState:
         self.capture_version = None
         self.image_uploads = 0
         self.heartbeats = 0
+        self.capture_state = None
+        self.source_suspended = False
         self.command = self._command('clear', None, '화면 연결을 기다리고 있어요.')
 
     def _command(self, action, target, text):
@@ -51,11 +53,44 @@ class RelayState:
                 'expires_at': self.clock() + self.ttl, 'action': action,
                 'target': target, 'text': text}
 
-    def submit(self, frame_id, goal, image, *, frame_ref=None, captured_at=None, client_version=None):
+    def _static_valid(self):
+        state = self.capture_state
+        return (self.active and not self.source_suspended and state is not None
+                and state['sample_seq'] == state['image_seq']
+                and self.transport_seen is not None and self.clock() - self.transport_seen < 3)
+
+    def _update_capture(self, state):
+        self.capture_state = dict(state) if state is not None else None
+        self.source_suspended = False
+        if state is not None and state['sample_seq'] != state['image_seq']:
+            self.candidate_box = None
+            self.visual_instruction = None
+            self.guide_image = self.guide_anchors = None
+            self.command = self._command('clear', None, '새 화면을 수신하고 있어요.')
+
+    def suspend_source(self, session):
+        with self.lock:
+            if self.capture_state is None or self.capture_state['session'] != session:
+                return False
+            self.source_suspended = True
+            self.generation += 1
+            self.pending = None
+            self.candidate_box = self.visual_instruction = None
+            self.latest_image = self.guide_image = self.guide_anchors = None
+            self.frame_ref = self.digest = None
+            self.command = self._command('clear', None, '화면 공유가 중단됐어요.')
+            return True
+
+    def submit(self, frame_id, goal, image, *, frame_ref=None, captured_at=None, client_version=None, capture_state=None):
         # Goal and pixels are checked under one lock so /goal cannot race a frame.
         with self.lock:
             if not self.active:
                 raise ValueError('session stopped')
+            if (capture_state is not None and self.capture_state is not None
+                    and capture_state['session'] == self.capture_state['session']):
+                if (self.source_suspended or capture_state['sample_seq'] < self.capture_state['sample_seq']
+                        or capture_state['image_seq'] < self.capture_state['image_seq']):
+                    raise ValueError('stale frame')
             goal = self.goal or goal
             payload = image.encode() if isinstance(image, str) else bytes(image)
             digest = hashlib.sha256(goal.encode() + b'\0' + payload).digest()
@@ -72,6 +107,7 @@ class RelayState:
             self.frame_ref = frame_ref
             self.capture_stamp = captured_at
             self.capture_version = client_version
+            self._update_capture(capture_state)
             self.image_uploads += 1
             self.latest_image = image
             self.latest_goal = goal
@@ -102,7 +138,7 @@ class RelayState:
         threading.Thread(target=self._analyze, daemon=True).start()
         return True
 
-    def heartbeat(self, frame_id, frame_ref, captured_at, client_version):
+    def heartbeat(self, frame_id, frame_ref, captured_at, client_version, capture_state=None):
         # A matching digest confirms which in-memory image the source still has.
         # Repeating the same capture timestamp proves transport only, not freshness.
         with self.lock:
@@ -112,12 +148,18 @@ class RelayState:
                 raise ValueError('stale frame')
             if not self.frame_ref or frame_ref != self.frame_ref or self.latest_image is None:
                 raise ValueError('image required')
+            if capture_state is not None and self.capture_state is not None:
+                if (capture_state['session'] != self.capture_state['session']
+                        or capture_state['sample_seq'] < self.capture_state['sample_seq']
+                        or capture_state['image_seq'] < self.capture_state['image_seq']):
+                    raise ValueError('image required')
             if (self.capture_stamp is not None and captured_at > self.capture_stamp
                     and self.command['action'] == 'clear'):
                 raise ValueError('image required')
             self.frame_id = frame_id
             self.transport_seen = self.clock()
             self.capture_version = client_version
+            self._update_capture(capture_state)
             self.heartbeats += 1
             if self.capture_stamp is not None and captured_at > self.capture_stamp:
                 self.capture_stamp = captured_at
@@ -155,7 +197,9 @@ class RelayState:
                 self.analysis_ms = min(120000, max(0, round((now - started) * 1000)))
                 # Continuous identical frames refresh source freshness, but never
                 # extend the eight-second budget of an individual model call.
-                if now - started >= self.ttl or now - self.last_seen >= self.ttl:
+                pending_pixels = self.capture_state is not None and self.capture_state['sample_seq'] != self.capture_state['image_seq']
+                if (now - started >= self.ttl or self.source_suspended or pending_pixels
+                        or (now - self.last_seen >= self.ttl and not self._static_valid())):
                     self.candidate_box = None
                     self.visual_instruction = None
                     self.command = self._command('clear', None, '분석 안내가 만료됐어요. 새 화면을 보내 주세요.')
@@ -189,8 +233,9 @@ class RelayState:
     def current(self):
         with self.lock:
             if self.clock() >= self.command['expires_at']:
-                self.candidate_box = None
-                self.visual_instruction = None
+                if not self._static_valid():
+                    self.candidate_box = None
+                    self.visual_instruction = None
                 self.command = self._command('clear', None, '안내가 만료됐어요. 새 화면을 기다려 주세요.')
             return dict(self.command)
 
@@ -231,6 +276,8 @@ class RelayState:
             self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
             self.frame_ref = self.capture_stamp = None
+            self.capture_state = None
+            self.source_suspended = False
             self.pending = None
             self.previous = ''
             self.command = self._command('clear', None, '카카오톡에서 내 프로필을 열어 주세요.')
@@ -246,6 +293,8 @@ class RelayState:
             self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
             self.frame_ref = self.capture_stamp = None
+            self.capture_state = None
+            self.source_suspended = True
             self.pending = None
             self.previous = ''
             self.command = self._command('clear', None, '안내를 끝냈어요.')
@@ -253,12 +302,18 @@ class RelayState:
     def preview(self):
         with self.lock:
             age = None if self.latest_image is None else max(0, round((self.clock() - self.last_seen) * 1000))
-            fresh = self.active and age is not None and age < self.ttl * 1000
+            pending_pixels = self.capture_state is not None and self.capture_state['sample_seq'] != self.capture_state['image_seq']
+            fresh = self.active and not self.source_suspended and not pending_pixels and age is not None and age < self.ttl * 1000
+            if self.capture_state is not None:
+                fresh = fresh and self._static_valid()
+            display_valid = fresh or self._static_valid()
             return {'active': self.active, 'movement_enabled': self.movement_enabled,
                     'frame_id': self.frame_id, 'capture_age_ms': age,
                     'fresh': fresh, 'image': self.latest_image if self.active else None,
-                    'candidate_box': list(self.candidate_box) if fresh and self.candidate_box else None,
-                    'caption': self.visual_instruction if fresh else None,
+                    'display_valid': display_valid,
+                    'source_state': 'fresh' if fresh else 'unchanged' if display_valid else 'stale',
+                    'candidate_box': list(self.candidate_box) if display_valid and self.candidate_box else None,
+                    'caption': self.visual_instruction if display_valid else None,
                     'physical_pointer_visible': None}
 
     def status(self):

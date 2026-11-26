@@ -39,9 +39,12 @@ private final class CaptureNoRedirect: NSObject, URLSessionTaskDelegate {
                     try Task.checkCancellation()
                     guard self.epoch == generation,
                           let value = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-                    if value["fresh"] as? Bool == true,
+                    if (value["display_valid"] as? Bool ?? value["fresh"] as? Bool) == true,
                        let image = value["image"] as? String, let jpeg = Data(base64Encoded: image) {
-                        let caption = value["caption"] as? String ?? "화면을 확인하고 있어요."
+                        var caption = value["caption"] as? String ?? "화면을 확인하고 있어요."
+                        if value["source_state"] as? String == "unchanged" {
+                            caption += "\n화면 변화 대기 중"
+                        }
                         controller.feed(jpeg: jpeg, targetBox: value["candidate_box"] as? [Int], caption: caption, fresh: true)
                         self.status = "화면 안내 수신 중"
                     } else {

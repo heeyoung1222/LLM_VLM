@@ -18,6 +18,20 @@ from model_guidance import prepare_image
 MAX_BODY = 3_010_000
 
 
+def capture_metadata(data):
+    state = data.get('capture_state')
+    if state is None:
+        return None  # Old clients keep capture-time expiry; no static lease.
+    if (not isinstance(state, dict) or set(state) != {'session', 'sample_seq', 'image_seq'}
+            or not isinstance(state['session'], str)
+            or re.fullmatch(r'[0-9a-fA-F-]{36}', state['session']) is None
+            or any(type(state[k]) is not int or not 0 < state[k] <= 9007199254740991
+                   for k in ('sample_seq', 'image_seq'))
+            or state['image_seq'] > state['sample_seq']):
+        raise ValueError('invalid capture state')
+    return state
+
+
 def analyze_frame(goal, previous, image):
     from ios_guidance import analyze_ios
     return analyze_ios(goal, previous, image)
@@ -120,7 +134,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             if not self.authorized('source'):
                 return self.respond(401, {'error': 'unauthorized'})
             preview = self.server.state.preview()
-            return self.respond(200, {k: preview[k] for k in ('frame_id', 'fresh', 'image', 'candidate_box', 'caption', 'capture_age_ms')})
+            return self.respond(200, {k: preview[k] for k in ('frame_id', 'fresh', 'display_valid', 'source_state', 'image', 'candidate_box', 'caption', 'capture_age_ms')})
         if self.path == '/preview':
             if not self.authorized('bridge'):
                 return self.respond(401, {'error': 'unauthorized'})
@@ -140,7 +154,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.respond(200, self.server.state.current())
 
     def do_POST(self):
-        role = {'/frame': 'source', '/source-session': 'source', '/heartbeat': 'source', '/bridge-status': 'bridge', '/ack': 'bridge', '/goal': 'bridge', '/observe': 'bridge', '/stop': 'either'}.get(self.path)
+        role = {'/frame': 'source', '/source-paused': 'source', '/source-session': 'source', '/heartbeat': 'source', '/bridge-status': 'bridge', '/ack': 'bridge', '/goal': 'bridge', '/observe': 'bridge', '/stop': 'either'}.get(self.path)
         if role is None:
             return self.respond(404, {'error': 'not_found'})
         allowed = (self.authorized('source') or self.authorized('bridge')) if role == 'either' else self.authorized(role)
@@ -148,6 +162,11 @@ class RelayHandler(BaseHTTPRequestHandler):
             return self.respond(401, {'error': 'unauthorized'})
         try:
             data = self.body()
+            if self.path == '/source-paused':
+                session = data.get('session')
+                if not isinstance(session, str) or re.fullmatch(r'[0-9a-fA-F-]{36}', session) is None:
+                    raise ValueError('invalid session')
+                return self.respond(200, {'accepted': self.server.state.suspend_source(session)})
             if self.path == '/source-session':
                 self.server.state.set_goal('카카오톡 프로필 사진 바꾸기', allow_movement=False)
                 return self.respond(200, {'accepted': True, 'movement_enabled': False})
@@ -175,6 +194,9 @@ class RelayHandler(BaseHTTPRequestHandler):
             frame_ref = data.get('frame_ref')
             captured_at = data.get('captured_at')
             client_version = data.get('client_version')
+            capture_state = capture_metadata(data)
+            if capture_state is not None and frame_ref is None:
+                raise ValueError('image reference required')
             if frame_ref is not None or self.path == '/heartbeat':
                 if not isinstance(frame_ref, str) or re.fullmatch('[0-9a-f]{64}', frame_ref) is None:
                     raise ValueError('invalid image reference')
@@ -183,7 +205,7 @@ class RelayHandler(BaseHTTPRequestHandler):
                 if not isinstance(client_version, str) or re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}', client_version) is None:
                     raise ValueError('invalid capture version')
             if self.path == '/heartbeat':
-                self.server.state.heartbeat(frame_id, frame_ref, captured_at, client_version)
+                self.server.state.heartbeat(frame_id, frame_ref, captured_at, client_version, capture_state=capture_state)
                 return self.respond(200, {'accepted': True})
             if not isinstance(goal, str) or not 0 < len(goal.strip()) <= 200:
                 raise ValueError('invalid goal')
@@ -191,7 +213,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             if frame_ref is not None and hashlib.sha256(base64.b64decode(data['image'])).hexdigest() != frame_ref:
                 raise ValueError('image reference mismatch')
             started = self.server.state.submit(frame_id, goal.strip(), image,
-                frame_ref=frame_ref, captured_at=captured_at, client_version=client_version)
+                frame_ref=frame_ref, captured_at=captured_at, client_version=client_version, capture_state=capture_state)
             self.respond(202, {'accepted': True, 'analysis_started': started, 'frame_id': frame_id})
         except (ValueError, UnicodeError, TypeError) as error:
             self.respond(409 if str(error) in ('stale frame', 'session stopped', 'image required') else 400,

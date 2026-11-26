@@ -2,6 +2,18 @@
 
 # 실제 아이폰 원격 안내 — 계정·기기 검증 인계
 
+## 2026-11-26 PiP 실기 확인과 Capture 0.5 보강
+
+사용자가 iPhone16에서 0.4의 작은 PiP 창이 뜬다고 확인했다. 서버 수신 화면에서는 preventsCapture 때문에 PiP 영역이 검은 사각형으로 보이며, 처음에는 상단 편집 버튼을 가렸다. 창을 아래로 옮긴 뒤 상단 편집은 보이지만 아래 나와의 채팅/새 게시물을 가렸다. 실제 OCR의 고유한 상단 ‘프로필 편집’과 중하단 ‘AI 프로필 꾸미기’ 두 상자를 함께 확인하는 경로를 추가했다. 꾸미기 앞 별 아이콘이 > 또는 <로 인식되는 제한된 변형도 허용한다. 실제 수신 화면에서 model_called=false, mode=point, profile_decoration_layout을 확인했다. 원본 사진은 디스크/저장소에 보관하지 않았다. 아직 PiP에 목표 확대가 지속 표시된 실기 성공은 아니다.
+
+0.5는 ReplayKit 콜백에서 즉시 렌더한 독립 CGImage 한 장만 유지하고, 1초 worker가 최신 이미지를 JPEG로 만든다. 이전의 콜백 1초 제한으로 마지막 전환 프레임을 버릴 수 있던 경로를 제거했다. 원래 CMSampleBuffer나 원본 픽셀을 콜백 밖에서 참조하지 않는다. sample_seq/image_seq로 새 화면이 아직 인코딩 중이면 이전 후보를 숨긴다. 같은 캡처 시각을 새 시각으로 바꾸지 않는다.
+
+인증된 0.5 출처의 방송 세션과 최신 샘플/이미지 일치 메시지가 3초 이내 도착할 때만 정지 화면의 시각 안내를 유지한다. 캡처 나이는 그대로 증가하며 fresh=false, display_valid=true, source_state=unchanged와 ‘화면 변화 대기 중’을 표시한다. 이는 새 캡처가 아니라 활성 출처가 보고한 마지막 변경 없는 화면이다. 새 샘플, pause/end, 끊김, 이전 세션의 지연 패킷은 이전 안내를 무효화한다. 중단 콜백 전송은 best effort이므로 서버 lease가 별도로 만료된다. 기존 0.3/0.4 메시지는 이 lease를 만들 수 없다. 모델 한 호출의 8초 예산과 BLE 이동 만료는 늘리지 않는다. 이 수정의 실기 CPU/메모리, 60초 유지, 직접 터치 직후 갱신, 중단 시험은 새 빌드 설치 후 검증해야 한다.
+
+개발 검사: 정지 60초/캡처 나이 보존/단절/인코딩 대기/중단·이전 패킷/세션 변경/구형 클라이언트/역할 분리/느린 분석을 포함해 검사했다. 주간 잔여는 2026-11-26 작업 중 65%로 확인했으며 잔여 8% 이하 중지 조건을 유지한다. 완료 후 RESTORE_AFTER_PROJECT.md에 따라 개발자 모드·프로젝트 앱 신뢰·AssistiveTouch 등 프로젝트 변경 설정을 복구한다. 기존 VPN은 임의 변경하지 않는다.
+
+공식 수명/렌더 근거: https://developer.apple.com/documentation/replaykit/rpbroadcastsamplehandler/processsamplebuffer(_:with:) ; https://developer.apple.com/documentation/coreimage/cicontext/createcgimage(_:from:format:colorspace:deferred:) .
+
 ## 2026-11-21 빌드 검증 갱신
 
 새 비공개 저장소 `heeyoung1222/LLM_VLM`의 `codex/iphone-prototypes`에 소스 업로드를 완료했습니다. Actions [실행 44915793539](https://github.com/heeyoung1222/LLM_VLM/actions/runs/44915793539)에서 두 앱 컴파일·Swift 계약 검사·unsigned IPA 생성이 모두 통과했고 방송 확장의 버전을 맞췄습니다. 계산 무료 사용량 잔여와 Actions 초과 지출 $0 차단은 계정 화면에서 읽어 확인했으며 설정 변경은 하지 않았습니다. 아래의 클라우드 실행 인증이 없다는 이전 제약은 해소됐습니다. 무료 계정으로 서명·설치하고 실제 카카오톡을 안내하는 검증은 남아 있습니다.

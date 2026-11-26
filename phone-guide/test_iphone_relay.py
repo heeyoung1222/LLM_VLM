@@ -163,6 +163,22 @@ class HTTPTests(unittest.TestCase):
         self.assertFalse(self.request('/status', self.bridge)[1]['movement_enabled'])
         self.assertTrue(self.request('/status', self.bridge)[1]['active'])
 
+    def test_capture_lifecycle_role_and_metadata_validation(self):
+        import hashlib
+        session = '11111111-1111-1111-1111-111111111111'
+        self.assertEqual(self.request('/source-paused', self.bridge, {'session': session})[0], 401)
+        self.assertEqual(self.request('/source-paused', self.source, {'session': 'invalid'})[0], 400)
+        state = {'session': session, 'sample_seq': 1, 'image_seq': 1}
+        payload = dict(self.payload, frame_ref=hashlib.sha256(base64.b64decode(self.payload['image'])).hexdigest(),
+                       captured_at=1, client_version='0.5', capture_state=state)
+        self.assertEqual(self.request('/frame', self.source, dict(payload, capture_state=dict(state, image_seq=2)))[0], 400)
+        self.assertEqual(self.request('/frame', self.source, payload)[0], 202)
+        settled(self.server.state)
+        self.assertTrue(self.request('/source-preview', self.source)[1]['display_valid'])
+        self.assertTrue(self.request('/source-paused', self.source, {'session': session})[1]['accepted'])
+        self.assertFalse(self.request('/source-preview', self.source)[1]['display_valid'])
+        self.assertEqual(self.request('/frame', self.source, dict(payload, frame_id=2))[0], 409)
+
     def test_source_preview_is_own_feed_only_and_does_not_enable_movement(self):
         self.server.state.analyzer = lambda *a: {'mode': 'point', 'box': [100, 200, 300, 400], 'text': '프로필 편집'}
         self.assertEqual(self.request('/source-preview')[0], 401)

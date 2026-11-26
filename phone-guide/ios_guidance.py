@@ -101,6 +101,8 @@ def _analyze_ios(goal, previous, image):
     edits = [box for text, box in labels if text.replace(' ', '') == '프로필편집']
     chats = [box for text, box in labels if _self_chat_label(text)]
     posts = [box for text, box in labels if text.replace(' ', '') == '새게시물']
+    decorations = [box for text, box in labels
+                   if re.fullmatch(r'[<>☆✧✨✩]*AI프로필꾸미기', text.replace(' ', ''))]
     explicit_profile = any(text in ('카카오톡내프로필', '내프로필') for text in texts)
     # Actual Kakao self-profile has a bottom action row without a title. Two
     # unique, separate, horizontally aligned action labels are required; neither
@@ -117,7 +119,14 @@ def _analyze_ios(goal, previous, image):
                       and chats[0][1] >= 400 and posts[0][1] >= 400
                       and chats[0][2] <= posts[0][0]
                       and abs((chats[0][1] + chats[0][3]) - (posts[0][1] + posts[0][3])) <= 100)
-    own_profile = (explicit_profile and len(chats) == 1) or action_row or current_layout
+    # The PiP window can occlude the lower action row. Require another unique
+    # profile-specific control below the unique top-right edit button instead.
+    decoration_layout = (len(edits) == len(decorations) == 1
+                         and all(_valid_box(box) for box in (edits[0], decorations[0]))
+                         and edits[0][0] >= 450 and edits[0][3] <= 250
+                         and decorations[0][1] >= 400
+                         and decorations[0][1] > edits[0][3])
+    own_profile = (explicit_profile and len(chats) == 1) or action_row or current_layout or decoration_layout
     _diagnose(edit=bool(edits), self_chat=bool(chats), explicit_profile=explicit_profile,
               reason="no_fastpath")
     if len(edits) > 1:
@@ -128,6 +137,9 @@ def _analyze_ios(goal, previous, image):
         if _valid_box(box):
             _diagnose(reason="profile_top_edit_layout" if current_layout else "profile_action_row" if action_row else "explicit_profile")
             result = {'mode': 'point', 'box': list(box), 'text': '‘프로필 편집’을 눌러주세요.', 'step': 'point:프로필 편집'}
+            if decoration_layout:
+                _diagnose(reason='profile_decoration_layout')
+                result['visual_anchors'] = [list(box), list(decorations[0])]
             if len(chats) == 1 and _valid_box(chats[0]):
                 result['visual_anchors'] = [list(box), list(chats[0])]
                 if current_layout:

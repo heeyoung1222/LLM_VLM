@@ -5,6 +5,18 @@ import ios_guidance as ios
 
 
 class IOSGuidanceTests(unittest.TestCase):
+    def test_pip_occluded_action_row_requires_unique_decoration_control(self):
+        labels = [('프로필편집', [567, 73, 795, 115]),
+                  ('>AI 프로필 꾸미기', [326, 598, 677, 639])]
+        with patch.object(ios, 'recognize', return_value=labels), patch.object(ios, 'infer_raw') as model:
+            result = ios.analyze_ios('프사', '', 'image')
+            self.assertEqual(result['box'], labels[0][1])
+            self.assertEqual(len(result['visual_anchors']), 2)
+            model.assert_not_called()
+        for invalid in (labels[:1], labels + [labels[1]],
+                        [labels[0], ('AI 프로필 꾸미기', [326, 50, 677, 90])]):
+            self.assertEqual(self.evaluate({'mode': 'unclear'}, invalid)['mode'], 'unclear')
+
     def evaluate(self, raw, labels=None, previous=""):
         if labels is None:
             labels = [("카카오톡", [0, 0, 100, 50]), ("프로필 편집", [20, 100, 200, 160])]
