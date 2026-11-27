@@ -2,6 +2,14 @@
 
 # 실제 아이폰 원격 안내 — 계정·기기 검증 인계
 
+## 2026-11-27 두 상태 문구 구분 / 반복 재전송 보강
+
+사용자가실제문구로‘확실한안내위치가없다’와‘새화면수신을기다리고있어요’를확인했다. 전자는유효JPEG/후보없음,후자는정상파싱된display_valid=false이다. 같은USB로그를반복수집하지않고인증된source-preview의실제응답생성snapshot에고정reason counter/전이ring32를메모리로기록했다. bridge/status만관측가능,부모preview/status조회는집계안함,source-preview기존8필드/앱계약/TTL/표시동작불변. heartbeat의고정거절3종만추가집계했다. 계측회귀59건및독립QA통과.
+
+서버초기회복뒤실제host109요청에서transport_timeout12,pending6,ready_no_target12,ready_target71을기록했다. heartbeat image_required는초기1회에서9회로증가했고source전송ID4~5초간격을관찰했다. 동일참조/세션/seq검증을통과해도clear+새capturedAt에409 fullimage를요구하는기존분기가확장의2초재시도대기를유발할수있는경로를확인했다. unknownref/역행seq/다른세션은계속409로거절하고,이미검증된동일JPEG의새캡처또는pending→complete+clear에서캐시이미지를기존단일분석큐로예약하도록보강했다. 새결과전이전후보/지시는없고실제capturedAt증가만시각갱신,lease3초/캡처8초/분석8초/BLE정책불변. cached_heartbeat_analyses는완료가아닌예약수다. 선택64건검사와독립QA통과.
+
+같은publicrelay주소/기존Live08그대로backend만반영했다. 추가observe로캐시를다시지우지않고기본movementfalse상태에서복구했다. 이후121초관찰(host108요청)은초기awaiting_image11,transport_timeout0,capture_timeout0,pending6,ready_no_target3,ready_target88. heartbeat image_required는초기1회이후증가0,캐시예약5회,부모조회오류0. 즉이번관찰에서수신만료/불필요재요청은없었지만pending/분석대기동안후보없는문구는남아있으며모든상태전환이해결됐다고보고하지않는다. 서버응답기록은실제휴대폰렌더증거와구분한다. 증거는build/live08-preview-reasons.json과build/live08-cache-heartbeat-comparison.json의개인정보없는숫자요약이다. 재설치/새APK/전체기본표시시험은하지않았다.
+
 ## 2026-11-27 간헐적 대기 패널 추가 보고 / 120초 단일 관측
 
 사용자는보강후약1분안정,약2분쯤검정화면1회후복귀한다고보고했다. 이를완전해결로보고하지않는다. 원인/QA합의하에기존0.8상태그대로서버metadata와host/extension의허용된enum/숫자OSLog를120초1회메모리관찰했다. 결과121초/서버110샘플중invalid0,hostrelay207이벤트중failed0,extensionupload119건중지연>=1500ms/실패0,maxupload84ms,maxtransport1188ms였다. 계측구간에서서버만료/통신오류를재현하지못했다. 사용자실제PiP화면을관찰한것은아니며0.8의짧은패널전환이표본사이에있었을가능성을배제하지않는다.

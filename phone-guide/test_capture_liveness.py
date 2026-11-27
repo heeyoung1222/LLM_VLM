@@ -1,6 +1,7 @@
 """Source lifecycle and static-image contracts; not real-iPhone verification."""
 import threading
 import unittest
+import test_iphone_relay as relay_test_support
 from iphone_relay import capture_metadata
 from iphone_relay_state import RelayState
 from test_iphone_relay import settled
@@ -53,13 +54,116 @@ class CaptureLivenessTests(unittest.TestCase):
         self.assertIsNone(preview['candidate_box'])
         self.assertNotIn('프로필 편집', preview['caption'])
         self.assertEqual(state.current()['action'], 'clear')
-        with self.assertRaises(ValueError):
-            state.heartbeat(102000, 'a'*64, 101000, '0.5', metadata(2, 2))
-        state.submit(103000, '프사', b'image', frame_ref='a'*64, captured_at=101000,
-                     client_version='0.5', capture_state=metadata(2, 2))
+        state.heartbeat(102000, 'a'*64, 101000, '0.5', metadata(2, 2))
         settled(state)
         self.assertTrue(state.preview()['display_valid'])
         self.assertIsNotNone(state.preview()['candidate_box'])
+        self.assertEqual(state.image_uploads, 1)
+        self.assertEqual(state.status()['cached_heartbeat_analyses'], 1)
+
+    def test_known_cached_heartbeat_recovers_after_expiry_without_another_image(self):
+        state, now = self.make_state()
+        now[0] = 109.
+        self.assertEqual(state.current()['action'], 'clear')
+        started, release = threading.Event(), threading.Event()
+        def analyze(*args):
+            started.set(); release.wait(2)
+            return {'mode': 'point', 'box': [500, 70, 790, 115], 'text': '새 안내'}
+        state.analyzer = analyze
+        state.heartbeat(109000, 'a'*64, 109000, '0.8', metadata(2, 2))
+        try:
+            self.assertTrue(started.wait(1))
+            preview = state.preview()
+            self.assertEqual(preview['capture_age_ms'], 0)
+            self.assertIsNone(preview['candidate_box'])
+            self.assertIsNone(preview['caption'])
+            self.assertEqual(state.current()['action'], 'clear')
+        finally:
+            release.set(); settled(state)
+        self.assertIsNotNone(state.preview()['candidate_box'])
+        self.assertEqual(state.preview()['caption'], '새 안내')
+        self.assertEqual(state.image_uploads, 1)
+        self.assertEqual(state.status()['cached_heartbeat_analyses'], 1)
+
+    def test_repeated_old_timestamp_does_not_requeue_unclear_analysis(self):
+        now = [100.]
+        calls = []
+        def analyze(*args):
+            calls.append(args)
+            return {'mode': 'unclear'}
+        state = RelayState(analyze, clock=lambda: now[0])
+        state.submit(100000, '프사', b'image', frame_ref='a'*64, captured_at=100000,
+                     capture_state=metadata())
+        settled(state)
+        now[0] = 101.
+        state.heartbeat(101000, 'a'*64, 101000, '0.8', metadata(2, 2))
+        settled(state)
+        timestamp, last_seen = state.capture_stamp, state.last_seen
+        for index in range(1, 5):
+            now[0] = 101. + index/10
+            state.heartbeat(101000+index*100, 'a'*64, 101000, '0.8', metadata(2, 2))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(state.status()['cached_heartbeat_analyses'], 1)
+        self.assertEqual((state.capture_stamp, state.last_seen), (timestamp, last_seen))
+        self.assertIsNone(state.preview()['candidate_box'])
+
+    def test_pending_completion_can_reanalyze_without_advancing_capture_timestamp(self):
+        state, now = self.make_state()
+        now[0] = 101.
+        state.heartbeat(101000, 'a'*64, 100000, '0.8', metadata(2, 1))
+        before = (state.capture_stamp, state.last_seen)
+        self.assertIsNone(state.preview()['candidate_box'])
+        state.heartbeat(102000, 'a'*64, 100000, '0.8', metadata(2, 2))
+        settled(state)
+        self.assertEqual((state.capture_stamp, state.last_seen), before)
+        self.assertIsNotNone(state.preview()['candidate_box'])
+        self.assertEqual(state.status()['cached_heartbeat_analyses'], 1)
+        self.assertEqual(state.image_uploads, 1)
+
+    def test_queued_cached_result_cannot_survive_pause_stop_or_goal_change(self):
+        for boundary in ('pause', 'stop', 'goal'):
+            with self.subTest(boundary=boundary):
+                state, now = self.make_state()
+                now[0] = 109.
+                state.current()
+                started, release = threading.Event(), threading.Event()
+                def analyze(*args):
+                    started.set(); release.wait(2)
+                    return {'mode': 'point', 'box': [500, 70, 790, 115], 'text': '이전 결과'}
+                state.analyzer = analyze
+                state.heartbeat(109000, 'a'*64, 109000, '0.8', metadata(2, 2))
+                try:
+                    self.assertTrue(started.wait(1))
+                    if boundary == 'pause':
+                        self.assertTrue(state.suspend_source(SESSION))
+                    elif boundary == 'stop':
+                        state.stop()
+                    else:
+                        state.set_goal('프사', allow_movement=False)
+                finally:
+                    release.set(); settled(state)
+                self.assertIsNone(state.preview()['candidate_box'])
+                self.assertIsNone(state.preview()['caption'])
+                self.assertIsNone(state.preview()['image'])
+                with self.assertRaises(ValueError):
+                    state.heartbeat(110000, 'a'*64, 110000, '0.8', metadata(3, 3))
+
+    def test_cached_recovery_still_rejects_unknown_reference_session_and_regressing_sequence(self):
+        state, now = self.make_state()
+        now[0] = 101.
+        state.heartbeat(101000, 'a'*64, 101000, '0.8', metadata(3, 3))
+        before = (state.frame_id, state.capture_stamp, state.last_seen, state.heartbeats)
+        invalid = (
+            (102000, 'b'*64, metadata(4, 4)),
+            (101000, 'a'*64, metadata(4, 4)),
+            (102000, 'a'*64, metadata(4, 4, '22222222-2222-2222-2222-222222222222')),
+            (102000, 'a'*64, metadata(2, 2)),
+        )
+        for frame_id, reference, capture_state in invalid:
+            with self.subTest(frame_id=frame_id, reference=reference), self.assertRaises(ValueError):
+                state.heartbeat(frame_id, reference, 102000, '0.8', capture_state)
+        self.assertEqual((state.frame_id, state.capture_stamp, state.last_seen, state.heartbeats), before)
+        self.assertEqual(state.status()['cached_heartbeat_analyses'], 0)
 
     def test_first_recent_image_is_visible_before_analysis_finishes(self):
         now = [100.]
@@ -169,6 +273,107 @@ class CaptureLivenessTests(unittest.TestCase):
         state.heartbeat(109000, 'a'*64, 100000, '0.5', metadata())
         release.set(); settled(state)
         self.assertIsNone(state.preview()['candidate_box'])
+
+    def test_preview_observation_reasons_follow_the_same_response_snapshot(self):
+        state, now = self.make_state()
+        self.assertEqual(state.preview()['reason'], 'ready_target')
+        now[0] += 1
+        state.heartbeat(101000, 'a'*64, 100000, '0.8', metadata(2, 1))
+        pending = state.preview(record_source=True)
+        self.assertEqual(pending['reason'], 'pending')
+        self.assertTrue(pending['display_valid'])
+        self.assertIsNone(pending['candidate_box'])
+        transition = state.status()['source_preview_observations']['transitions'][-1]
+        self.assertEqual(transition['frame_id'], pending['frame_id'])
+        self.assertEqual(transition['capture_age_ms'], pending['capture_age_ms'])
+        now[0] += 3
+        self.assertEqual(state.preview()['reason'], 'transport_timeout')
+        now[0] = 108.
+        state.heartbeat(108000, 'a'*64, 100000, '0.8', metadata(3, 1))
+        self.assertEqual(state.preview()['reason'], 'capture_timeout')
+        self.assertTrue(state.suspend_source(SESSION))
+        self.assertEqual(state.preview()['reason'], 'paused')
+        state.stop()
+        self.assertEqual(state.preview()['reason'], 'stopped')
+        state.set_goal('프사', allow_movement=False)
+        self.assertEqual(state.preview()['reason'], 'awaiting_image')
+        state.analyzer = lambda *a: {'mode': 'unclear', 'text': 'PRIVATE_INSTRUCTION'}
+        state.submit(109000, '프사', b'PRIVATE_IMAGE', frame_ref='b'*64,
+                     captured_at=109000, capture_state=metadata())
+        settled(state)
+        self.assertEqual(state.preview()['reason'], 'ready_no_target')
+
+    def test_source_observation_ring_is_bounded_and_counts_requests_not_transitions(self):
+        state, now = self.make_state()
+        before = state.preview()
+        self.assertEqual(state.status()['source_preview_observations']['request_count'], 0)
+        self.assertEqual(state.preview(record_source=True), before)
+        for index in range(40):
+            now[0] = 100. + (index+1)/100
+            sequence = index+2
+            state.heartbeat(100000+(index+1)*10, 'a'*64, 100000, '0.8',
+                            metadata(sequence, sequence-1 if index % 2 == 0 else sequence))
+            state.preview(record_source=True)
+        observation = state.status()['source_preview_observations']
+        self.assertEqual(observation['request_count'], 41)
+        self.assertEqual(sum(observation['counts'].values()), 41)
+        self.assertEqual(len(observation['transitions']), 32)
+        for _ in range(3):
+            state.preview(record_source=True)
+        repeated = state.status()['source_preview_observations']
+        self.assertEqual(repeated['request_count'], 44)
+        self.assertEqual(repeated['transitions'], observation['transitions'])
+        allowed = {'request_seq', 'reason', 'frame_id', 'capture_age_ms',
+                   'transport_age_ms', 'observed_at'}
+        self.assertTrue(all(set(item) == allowed for item in repeated['transitions']))
+
+    def test_goal_and_stop_reset_source_observations_without_changing_display(self):
+        state, now = self.make_state()
+        original = state.preview()
+        state.preview(record_source=True)
+        state.record_heartbeat_rejection('image required')
+        self.assertEqual(state.preview(), original)
+        old_generation = state.status()['source_preview_observations']['session_generation']
+        state.stop()
+        stopped = state.status()
+        self.assertEqual(stopped['source_preview_observations']['request_count'], 0)
+        self.assertFalse(stopped['source_preview_observations']['transitions'])
+        self.assertGreater(stopped['source_preview_observations']['session_generation'], old_generation)
+        self.assertFalse(any(stopped['source_heartbeat_rejections'].values()))
+        state.preview(record_source=True)
+        self.assertEqual(state.status()['source_preview_observations']['counts']['stopped'], 1)
+        state.set_goal('프사', allow_movement=False)
+        self.assertEqual(state.status()['source_preview_observations']['request_count'], 0)
+
+    def test_authenticated_source_handler_only_records_filtered_preview_and_heartbeat_errors(self):
+        fixture = relay_test_support.HTTPTests(methodName='runTest')
+        fixture.setUp()
+        try:
+            state = fixture.server.state
+            self.assertEqual(fixture.request('/source-preview')[0], 401)
+            self.assertEqual(fixture.request('/source-preview', fixture.bridge)[0], 401)
+            fixture.request('/preview', fixture.bridge)
+            fixture.request('/status', fixture.bridge)
+            self.assertEqual(state.status()['source_preview_observations']['request_count'], 0)
+            code, preview = fixture.request('/source-preview', fixture.source)
+            self.assertEqual(code, 200)
+            self.assertEqual(set(preview), {'frame_id', 'fresh', 'display_valid', 'source_state',
+                                            'image', 'candidate_box', 'caption', 'capture_age_ms'})
+            self.assertEqual(state.status()['source_preview_observations']['request_count'], 1)
+            self.assertNotIn('source_preview_observations', fixture.request('/preview', fixture.bridge)[1])
+            heartbeat = {'frame_id': 1, 'frame_ref': 'a'*64, 'captured_at': 1, 'client_version': '0.8'}
+            self.assertEqual(fixture.request('/heartbeat', fixture.bridge, heartbeat)[0], 401)
+            self.assertEqual(fixture.request('/heartbeat', fixture.source, heartbeat)[0], 409)
+            self.assertEqual(state.status()['source_heartbeat_rejections']['image_required'], 1)
+            state.frame_id = 1
+            self.assertEqual(fixture.request('/heartbeat', fixture.source, heartbeat)[0], 409)
+            self.assertEqual(state.status()['source_heartbeat_rejections']['stale_frame'], 1)
+            state.stop()
+            self.assertEqual(fixture.request('/heartbeat', fixture.source, heartbeat)[0], 409)
+            self.assertEqual(state.status()['source_heartbeat_rejections']['session_stopped'], 1)
+            self.assertEqual(fixture.request('/status', fixture.source)[0], 401)
+        finally:
+            fixture.tearDown()
 
 
 if __name__ == '__main__':

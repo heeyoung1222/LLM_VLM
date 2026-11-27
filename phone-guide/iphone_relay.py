@@ -133,7 +133,7 @@ class RelayHandler(BaseHTTPRequestHandler):
         if self.path == '/source-preview':
             if not self.authorized('source'):
                 return self.respond(401, {'error': 'unauthorized'})
-            preview = self.server.state.preview()
+            preview = self.server.state.preview(record_source=True)
             return self.respond(200, {k: preview[k] for k in ('frame_id', 'fresh', 'display_valid', 'source_state', 'image', 'candidate_box', 'caption', 'capture_age_ms')})
         if self.path == '/preview':
             if not self.authorized('bridge'):
@@ -227,6 +227,8 @@ class RelayHandler(BaseHTTPRequestHandler):
                 frame_ref=frame_ref, captured_at=captured_at, client_version=client_version, capture_state=capture_state)
             self.respond(202, {'accepted': True, 'analysis_started': started, 'frame_id': frame_id})
         except (ValueError, UnicodeError, TypeError) as error:
+            if self.path == '/heartbeat':
+                self.server.state.record_heartbeat_rejection(str(error))
             self.respond(409 if str(error) in ('stale frame', 'session stopped', 'image required') else 400,
                          {'error': 'invalid_or_stale_request'})
         except (TimeoutError, OSError):

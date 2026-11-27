@@ -3,6 +3,7 @@ import hashlib
 import threading
 import time
 import uuid
+from collections import deque
 from visual_anchors import anchors_match
 from bridge_diagnostics import validate_snapshot
 
@@ -44,11 +45,42 @@ class RelayState:
         self.capture_version = None
         self.image_uploads = 0
         self.heartbeats = 0
+        self.cached_heartbeat_analyses = 0  # Queue reservations, not visible success.
         self.capture_state = None
         self.source_suspended = False
         self.source_view = None
         self.source_view_at = None
+        self._reset_source_preview_observations()
         self.command = self._command('clear', None, '화면 연결을 기다리고 있어요.')
+
+    def _reset_source_preview_observations(self):
+        self.source_preview_requests = 0
+        self.source_preview_last_reason = None
+        self.source_preview_counts = dict.fromkeys((
+            'stopped', 'paused', 'awaiting_image', 'transport_timeout',
+            'capture_timeout', 'pending', 'ready_no_target', 'ready_target'), 0)
+        self.source_preview_transitions = deque(maxlen=32)
+        self.source_heartbeat_rejections = dict.fromkeys((
+            'image_required', 'stale_frame', 'session_stopped'), 0)
+
+    def record_heartbeat_rejection(self, error):
+        reason = {'image required': 'image_required', 'stale frame': 'stale_frame',
+                  'session stopped': 'session_stopped'}.get(error)
+        if reason is not None:
+            with self.lock:
+                self.source_heartbeat_rejections[reason] += 1
+
+    def _record_source_preview(self, reason, *, now, age, transport_age):
+        # Called only under preview's lock for an authenticated source endpoint.
+        # No pixels, captions, goal text, source session IDs or credentials.
+        self.source_preview_requests += 1
+        self.source_preview_counts[reason] += 1
+        if reason != self.source_preview_last_reason:
+            self.source_preview_transitions.append({
+                'request_seq': self.source_preview_requests, 'reason': reason,
+                'frame_id': self.frame_id, 'capture_age_ms': age,
+                'transport_age_ms': transport_age, 'observed_at': now})
+            self.source_preview_last_reason = reason
 
     def _command(self, action, target, text):
         return {'v': 1, 'command_id': uuid.uuid4().hex, 'frame_id': self.frame_id,
@@ -143,6 +175,7 @@ class RelayState:
     def heartbeat(self, frame_id, frame_ref, captured_at, client_version, capture_state=None):
         # A matching digest confirms which in-memory image the source still has.
         # Repeating the same capture timestamp proves transport only, not freshness.
+        start_worker = False
         with self.lock:
             if not self.active:
                 raise ValueError('session stopped')
@@ -155,19 +188,35 @@ class RelayState:
                         or capture_state['sample_seq'] < self.capture_state['sample_seq']
                         or capture_state['image_seq'] < self.capture_state['image_seq']):
                     raise ValueError('image required')
-            if (self.capture_stamp is not None and captured_at > self.capture_stamp
-                    and self.command['action'] == 'clear'):
-                raise ValueError('image required')
+            fresh_capture = self.capture_stamp is not None and captured_at > self.capture_stamp
+            was_pending = (self.capture_state is not None
+                           and self.capture_state['sample_seq'] != self.capture_state['image_seq'])
             self.frame_id = frame_id
             self.transport_seen = self.clock()
             self.capture_version = client_version
             self._update_capture(capture_state)
             self.heartbeats += 1
-            if self.capture_stamp is not None and captured_at > self.capture_stamp:
+            if fresh_capture:
                 self.capture_stamp = captured_at
                 self.last_seen = self.transport_seen - max(0, (frame_id - captured_at) / 1000)
                 self.command['frame_id'] = frame_id
                 self.command['expires_at'] = self.last_seen + self.ttl
+            complete = self.capture_state is None or self.capture_state['sample_seq'] == self.capture_state['image_seq']
+            if complete and self.command['action'] == 'clear' and (fresh_capture or was_pending):
+                # The authenticated reference already proves which JPEG is in
+                # memory. Reuse it instead of forcing a 409/full-image/backoff.
+                # Keep no old instruction while one bounded analysis is queued.
+                self.candidate_box = None
+                self.visual_instruction = None
+                if self.pending is None and self.latest_goal is not None:
+                    self.pending = (self.generation, self.session_generation,
+                                    self.latest_goal, self.latest_image, self.previous)
+                    self.cached_heartbeat_analyses += 1
+                    if not self.running:
+                        self.running = True
+                        start_worker = True
+        if start_worker:
+            threading.Thread(target=self._analyze, daemon=True).start()
 
     def _analyze(self):
         while True:
@@ -275,6 +324,7 @@ class RelayState:
             self.active = True
             self.generation += 1
             self.session_generation += 1
+            self._reset_source_preview_observations()
             self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
             self.frame_ref = self.capture_stamp = None
@@ -292,6 +342,7 @@ class RelayState:
             self.visual_instruction = None
             self.generation += 1
             self.session_generation += 1
+            self._reset_source_preview_observations()
             self.latest_image = self.guide_image = self.guide_anchors = self.guide_goal = None
             self.digest = None
             self.frame_ref = self.capture_stamp = None
@@ -301,7 +352,7 @@ class RelayState:
             self.previous = ''
             self.command = self._command('clear', None, '안내를 끝냈어요.')
 
-    def preview(self):
+    def preview(self, *, record_source=False):
         with self.lock:
             now = self.clock()
             age = None if self.latest_image is None else max(0, round((now - self.last_seen) * 1000))
@@ -319,8 +370,28 @@ class RelayState:
             caption = self.visual_instruction if guidance_valid else None
             if fresh and pending_pixels:
                 caption = '새 화면을 받고 있어요. 안내 위치는 확인 중입니다.'
+            transport_age = None if self.transport_seen is None else max(0, round((now - self.transport_seen) * 1000))
+            if not self.active:
+                reason = 'stopped'
+            elif self.source_suspended:
+                reason = 'paused'
+            elif self.latest_image is None:
+                reason = 'awaiting_image'
+            elif not source_live:
+                reason = 'transport_timeout'
+            elif not display_valid:
+                reason = 'capture_timeout'
+            elif pending_pixels:
+                reason = 'pending'
+            elif not (guidance_valid and self.candidate_box):
+                reason = 'ready_no_target'
+            else:
+                reason = 'ready_target'
+            if record_source:
+                self._record_source_preview(reason, now=now, age=age, transport_age=transport_age)
             return {'active': self.active, 'movement_enabled': self.movement_enabled,
                     'frame_id': self.frame_id, 'capture_age_ms': age,
+                    'transport_age_ms': transport_age, 'reason': reason,
                     'fresh': fresh, 'image': self.latest_image if self.active else None,
                     'display_valid': display_valid,
                     'pending_pixels': pending_pixels, 'guidance_valid': guidance_valid,
@@ -337,11 +408,19 @@ class RelayState:
                     'server_time': self.clock(), 'source_age_ms': age,
                     'transport_age_ms': None if self.transport_seen is None else max(0, round((self.clock() - self.transport_seen) * 1000)),
                     'capture_version': self.capture_version,
+                    'source_preview_observations': {
+                        'session_generation': self.session_generation,
+                        'request_count': self.source_preview_requests,
+                        'last_reason': self.source_preview_last_reason,
+                        'counts': dict(self.source_preview_counts),
+                        'transitions': [dict(item) for item in self.source_preview_transitions]},
+                    'source_heartbeat_rejections': dict(self.source_heartbeat_rejections),
                     'source_view': self.source_view,
                     'source_view_age_ms': None if self.source_view_at is None else max(0, round((self.clock()-self.source_view_at)*1000)),
                     'bridge_diagnostic': None if self.bridge_diagnostic is None else dict(self.bridge_diagnostic),
                     'bridge_diagnostic_age_ms': None if self.bridge_diagnostic_at is None else max(0, round((self.clock() - self.bridge_diagnostic_at) * 1000)),
                     'image_uploads': self.image_uploads, 'heartbeats': self.heartbeats,
+                    'cached_heartbeat_analyses': self.cached_heartbeat_analyses,
                     'analysis_ms': self.analysis_ms,
                     'discarded_analyses': self.discarded_analyses, 'anchor_reuses': self.anchor_reuses,
                     'ack_received': self.acked == self.command['command_id']}

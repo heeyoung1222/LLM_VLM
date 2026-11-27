@@ -356,9 +356,15 @@ class HTTPTests(unittest.TestCase):
         status = self.request('/status', self.bridge)[1]
         self.assertEqual((status['source_age_ms'], status['transport_age_ms']), (9000, 0))
         self.assertEqual(self.request('/command', self.bridge)[1]['action'], 'clear')
-        # New captures after expiry require one full image to restart analysis.
+        # A genuinely newer capture of the authenticated cached JPEG can restart
+        # analysis without a redundant full upload; old timestamps above cannot.
         self.assertEqual(self.request('/heartbeat', self.source,
-                         dict(touch, frame_id=3, captured_at=109000))[0], 409)
+                         dict(touch, frame_id=3, captured_at=109000))[0], 200)
+        settled(self.server.state)
+        recovered = self.request('/status', self.bridge)[1]
+        self.assertEqual(recovered['cached_heartbeat_analyses'], 1)
+        self.assertEqual(recovered['image_uploads'], 1)
+        self.assertEqual(recovered['source_age_ms'], 0)
 
     def test_heartbeat_fresh_capture_extends_and_stop_rejects(self):
         now = [100.0]
