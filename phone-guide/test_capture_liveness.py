@@ -44,8 +44,14 @@ class CaptureLivenessTests(unittest.TestCase):
         state, now = self.make_state()
         now[0] += 1
         state.heartbeat(101000, 'a'*64, 100000, '0.5', metadata(2, 1))
-        self.assertFalse(state.preview()['display_valid'])
-        self.assertIsNone(state.preview()['candidate_box'])
+        preview = state.preview()
+        self.assertTrue(preview['display_valid'])
+        self.assertTrue(preview['fresh'])
+        self.assertTrue(preview['pending_pixels'])
+        self.assertFalse(preview['guidance_valid'])
+        self.assertEqual(preview['image'], b'image')
+        self.assertIsNone(preview['candidate_box'])
+        self.assertNotIn('프로필 편집', preview['caption'])
         self.assertEqual(state.current()['action'], 'clear')
         with self.assertRaises(ValueError):
             state.heartbeat(102000, 'a'*64, 101000, '0.5', metadata(2, 2))
@@ -54,6 +60,69 @@ class CaptureLivenessTests(unittest.TestCase):
         settled(state)
         self.assertTrue(state.preview()['display_valid'])
         self.assertIsNotNone(state.preview()['candidate_box'])
+
+    def test_first_recent_image_is_visible_before_analysis_finishes(self):
+        now = [100.]
+        started, release = threading.Event(), threading.Event()
+        def analyze(*args):
+            started.set(); release.wait(2)
+            return {'mode': 'point', 'box': [500, 70, 790, 115], 'text': '프로필 편집'}
+        state = RelayState(analyze, clock=lambda: now[0])
+        state.submit(100000, '프사', b'first-image', frame_ref='a'*64,
+                     captured_at=100000, client_version='0.8', capture_state=metadata(2, 1))
+        try:
+            self.assertTrue(started.wait(1))
+            preview = state.preview()
+            self.assertTrue(preview['display_valid'])
+            self.assertEqual(preview['image'], b'first-image')
+            self.assertIsNone(preview['candidate_box'])
+            self.assertNotIn('프로필 편집', preview['caption'])
+        finally:
+            release.set(); settled(state)
+        # Late analysis of pixels known to have a newer pending sample cannot
+        # restore an actionable instruction, even though the JPEG stays visible.
+        self.assertIsNone(state.preview()['candidate_box'])
+        self.assertNotIn('프로필 편집', state.preview()['caption'])
+
+    def test_pending_recent_image_still_expires_on_source_disconnect(self):
+        state, now = self.make_state()
+        now[0] += 1
+        state.heartbeat(101000, 'a'*64, 100000, '0.8', metadata(2, 1))
+        self.assertTrue(state.preview()['display_valid'])
+        now[0] += 3
+        preview = state.preview()
+        self.assertLess(preview['capture_age_ms'], 8000)
+        self.assertFalse(preview['display_valid'])
+        self.assertIsNone(preview['candidate_box'])
+        self.assertIsNone(preview['caption'])
+
+    def test_pending_heartbeats_do_not_extend_capture_age_or_static_lease(self):
+        state, now = self.make_state()
+        capture_stamp, last_seen = state.capture_stamp, state.last_seen
+        for second in range(1, 9):
+            now[0] = 100. + second
+            state.heartbeat(100000 + second*1000, 'a'*64, 100000, '0.8', metadata(second+1, 1))
+            preview = state.preview()
+            self.assertEqual(preview['display_valid'], second < 8)
+            self.assertIsNone(preview['candidate_box'])
+        self.assertEqual(state.capture_stamp, capture_stamp)
+        self.assertEqual(state.last_seen, last_seen)
+        self.assertEqual(preview['capture_age_ms'], 8000)
+        self.assertEqual(preview['source_state'], 'stale')
+        self.assertIsNone(preview['caption'])
+
+    def test_legacy_clients_keep_capture_ttl_without_new_transport_lease(self):
+        for version in ('0.3', '0.4'):
+            with self.subTest(version=version):
+                now = [100.]
+                state = RelayState(lambda *a: {'mode': 'wait', 'text': '대기'}, clock=lambda: now[0])
+                state.submit(100000, '프사', b'legacy', frame_ref='a'*64,
+                             captured_at=100000, client_version=version)
+                settled(state)
+                now[0] += 4
+                self.assertTrue(state.preview()['display_valid'])
+                now[0] += 4
+                self.assertFalse(state.preview()['display_valid'])
 
     def test_pause_rejects_late_inflight_packet_and_new_session_can_resume(self):
         state, now = self.make_state()

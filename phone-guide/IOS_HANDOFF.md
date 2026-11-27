@@ -2,6 +2,16 @@
 
 # 실제 아이폰 원격 안내 — 계정·기기 검증 인계
 
+## 2026-11-27 Live08 실기 수신 성공 / 초기 패널 전환 보강
+
+사용자가0.8설치후실제카카오톡내프로필과프로필편집확대가작은창에나온다고확인했다. 초반약1분은검정수신패널과영상이번갈다가안정화된다고보고해초기속도/안정성보강을요청했다. 실제화면수신·후보·확대표시까지성공한증거이며전체사진변경흐름완료는아니다. 방송API의capture_version='0.6'은확장wire문자열이남은것이므로이를근거로0.8미설치라고오판하지않는다.
+
+원인/QA담당교차검토후서버preview만보강했다. 변경전25회metadata관찰에서display패널4회(2회는최근image/age<8s/transport<3s인데invalid로pending추론,나머지연결lease초과),target20회,maxtransport3493ms,analysis1240ms였다. sample_seq!=image_seq일때최신JPEG도폐기하던분기를고쳐영상표시와목표유효성을분리했다. 최근JPEG+8초캡처나이+3초연결조건이면pending중에도영상표시하되이전후보/누르라는문구는제거하고확인중메시지만보낸다. staticlease/캡처시각/분석8초예산/BLE동작은늘리지않았다. preview에pending_pixels/guidance_valid관측필드추가,0.8이수용하는source_state기존값유지. liveness10건+HTTP/iOS45건=선택55건통과했다.
+
+같은publicrelay주소를유지한채backend만재시작/observe복원해휴대폰재설치없이적용했다. 반영후25회관찰은패널0회/목표25회,maxtransport991ms,analysis1148ms였다. 이구간에는pending샘플도0회였고네트워크조건도더좋았으므로모든깜빡임/초기1분원인을해결했다고단정하지않는다. 다음은사용자눈에실제창안정성확인과직접터치후갱신이다. 아직기존앱그림/60초표시검사를반복하지않는다. 로그/화면원문은디스크/저장소에저장하지않았다.
+
+남은항목:3초lease를넘는전송지터는여전히패널전환가능. 임계값을무작정늘려오래된목표를보존하지않는다. extension에서pixelrender중latestFrame=nil로두어timer가전송을건너뛸수있는경로는향후클라이언트최적화후보다. 이것을이번실기지터의확정원인으로보고하지않으며이를이유로새설치를요청하지않는다. 초기수신지연의정확한전구간계측은아직없으므로부팅/네트워크/분석중하나로단정하지않는다.
+
 ## 2026-11-27 실제 안내 연결 0.8 준비
 
 최신재개: 사용자USB연결/진행승인,5시간잔여98%확인후개발/표시시험/빌드를반복하지않고배포준비만수행했다. 원인/QA담당의분리검토후relay8783/터널20241/AltServer/다운로드8784/터널20242복구. 기존출처토큰으로현재주소설정한개인IPA는 %LOCALAPPDATA%/PhoneGuide/install-ready/20261127-103137-live08/PhoneGuideCapture-Live08.ipa 이며 PRIVATE-bridge-setup.json과live-run-state.json을같은개인폴더에보관했다. 원본SHA검증,코드바이트불변/hostplist논리동일/확장연결설정만변경,0.8(8)와DiagnosticOnly=false,출처인증source-preview200,bridgeobserve200/movementfalse,외부다운로드바이트SHA일치를확인했다. 재시작주소고정은여전히미해결이다. 다운로드새링크는live-run-state에만저장(60분유효),예전Diagnostic07/Live08링크재사용금지.

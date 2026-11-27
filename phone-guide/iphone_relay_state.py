@@ -303,19 +303,30 @@ class RelayState:
 
     def preview(self):
         with self.lock:
-            age = None if self.latest_image is None else max(0, round((self.clock() - self.last_seen) * 1000))
+            now = self.clock()
+            age = None if self.latest_image is None else max(0, round((now - self.last_seen) * 1000))
             pending_pixels = self.capture_state is not None and self.capture_state['sample_seq'] != self.capture_state['image_seq']
-            fresh = self.active and not self.source_suspended and not pending_pixels and age is not None and age < self.ttl * 1000
-            if self.capture_state is not None:
-                fresh = fresh and self._static_valid()
-            display_valid = fresh or self._static_valid()
+            # A recent JPEG can be shown while newer pixels await encoding, but
+            # it is not grounds for retaining the preceding target/instruction.
+            # Capture age and source lease are unchanged; old clients keep TTL.
+            source_live = (self.capture_state is None or
+                           (self.transport_seen is not None and now - self.transport_seen < 3))
+            fresh = (self.active and not self.source_suspended and source_live
+                     and age is not None and age < self.ttl * 1000)
+            static_valid = self.latest_image is not None and self._static_valid()
+            guidance_valid = (fresh and not pending_pixels) or static_valid
+            display_valid = fresh or static_valid
+            caption = self.visual_instruction if guidance_valid else None
+            if fresh and pending_pixels:
+                caption = '새 화면을 받고 있어요. 안내 위치는 확인 중입니다.'
             return {'active': self.active, 'movement_enabled': self.movement_enabled,
                     'frame_id': self.frame_id, 'capture_age_ms': age,
                     'fresh': fresh, 'image': self.latest_image if self.active else None,
                     'display_valid': display_valid,
+                    'pending_pixels': pending_pixels, 'guidance_valid': guidance_valid,
                     'source_state': 'fresh' if fresh else 'unchanged' if display_valid else 'stale',
-                    'candidate_box': list(self.candidate_box) if display_valid and self.candidate_box else None,
-                    'caption': self.visual_instruction if display_valid else None,
+                    'candidate_box': list(self.candidate_box) if guidance_valid and self.candidate_box else None,
+                    'caption': caption,
                     'physical_pointer_visible': None}
 
     def status(self):
