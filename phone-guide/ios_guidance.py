@@ -105,6 +105,25 @@ def _analyze_ios(goal, previous, image):
         if len(picker_anchors) == 2:
             result['visual_anchors'] = picker_anchors
         return result
+    # Explicit edit-page context permits a relative textual instruction only.
+    # Do not invent a bounding box for an unlabeled camera icon.
+    edit_controls = []
+    for expected in ('취소', '완료', '상태메시지를입력해주세요', '배경편집'):
+        matches = [box for text, box in labels
+                   if text.replace(' ', '').rstrip('.。') == expected]
+        edit_controls.append(matches[0] if len(matches) == 1 and _valid_box(matches[0]) else None)
+    if all(box is not None for box in edit_controls):
+        cancel, done, status, background = edit_controls
+        camera_context = (cancel[2] <= 350 and done[0] >= 650
+                          and max(cancel[3], done[3]) <= 200
+                          and abs(cancel[1] - done[1]) <= 80
+                          and 350 <= status[1] < background[1]
+                          and status[3] <= background[1] and background[3] <= 850)
+        if camera_context and previous != 'wait:photo':
+            _diagnose(reason='profile_camera_text', model_called=False)
+            return {'mode': 'wait', 'text': '프로필 사진 오른쪽 아래의 작은 카메라 버튼을 눌러주세요.',
+                    'step': 'wait:profile_camera',
+                    'visual_anchors': [list(cancel), list(done), list(background)]}
     edits = [box for text, box in labels if text.replace(' ', '') == '프로필편집']
     chats = [box for text, box in labels if _self_chat_label(text)]
     posts = [box for text, box in labels if text.replace(' ', '') == '새게시물']

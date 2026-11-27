@@ -5,6 +5,21 @@ import ios_guidance as ios
 
 
 class IOSGuidanceTests(unittest.TestCase):
+    def test_edit_page_camera_instruction_has_no_invented_target(self):
+        labels = [('취소', [56, 72, 177, 116]), ('완료', [822, 72, 941, 115]),
+                  ('상태메시지를 입력해 주세요', [20, 554, 455, 592]),
+                  ('배경편집', [430, 613, 609, 654])]
+        with patch.object(ios, 'recognize', return_value=labels), patch.object(ios, 'infer_raw') as model:
+            result = ios.analyze_ios('프사', 'point:프로필 편집', 'image')
+            self.assertEqual(result['step'], 'wait:profile_camera')
+            self.assertEqual(result['mode'], 'wait')
+            self.assertNotIn('box', result)
+            self.assertIn('카메라', result['text'])
+            model.assert_not_called()
+        for incomplete in (labels[:2], labels[:3], labels + [labels[0]]):
+            self.assertEqual(self.evaluate({'mode': 'unclear'}, incomplete)['mode'], 'unclear')
+        self.assertEqual(self.evaluate({'mode': 'unclear'}, labels, 'wait:photo')['step'], 'wait:photo')
+
     def test_observed_star_ocr_syllable_preserves_exact_profile_controls(self):
         edit = ('프로필편집', [567, 73, 795, 115])
         with patch.object(ios, 'recognize', return_value=[edit, ('스 AI 프로필 꾸미기', [324, 597, 677, 639])]), patch.object(ios, 'infer_raw') as model:
