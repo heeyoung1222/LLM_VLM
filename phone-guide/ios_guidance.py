@@ -109,7 +109,7 @@ def _analyze_ios(goal, previous, image):
     chats = [box for text, box in labels if _self_chat_label(text)]
     posts = [box for text, box in labels if text.replace(' ', '') == '새게시물']
     decorations = [box for text, box in labels
-                   if re.fullmatch(r'[<>☆✧✨✩]*AI프로필꾸미기', text.replace(' ', ''))]
+                   if re.fullmatch(r'(?:[<>☆✧✨✩]*|스)AI프로필꾸미기', text.replace(' ', ''))]
     explicit_profile = any(text in ('카카오톡내프로필', '내프로필') for text in texts)
     # Actual Kakao self-profile has a bottom action row without a title. Two
     # unique, separate, horizontally aligned action labels are required; neither

@@ -5,6 +5,16 @@ import ios_guidance as ios
 
 
 class IOSGuidanceTests(unittest.TestCase):
+    def test_observed_star_ocr_syllable_preserves_exact_profile_controls(self):
+        edit = ('프로필편집', [567, 73, 795, 115])
+        with patch.object(ios, 'recognize', return_value=[edit, ('스 AI 프로필 꾸미기', [324, 597, 677, 639])]), patch.object(ios, 'infer_raw') as model:
+            result = ios.analyze_ios('프사', '', 'image')
+            self.assertEqual(result['box'], edit[1])
+            self.assertEqual(len(result['visual_anchors']), 2)
+            model.assert_not_called()
+        for text in ('스스 AI 프로필 꾸미기', '뉴스 AI 프로필 꾸미기', '스 AI 프로필 꾸미기 안내'):
+            self.assertEqual(self.evaluate({'mode': 'unclear'}, [edit, (text, [324, 597, 677, 639])])['mode'], 'unclear')
+
     def test_pip_occluded_action_row_requires_unique_decoration_control(self):
         labels = [('프로필편집', [567, 73, 795, 115]),
                   ('>AI 프로필 꾸미기', [326, 598, 677, 639])]
