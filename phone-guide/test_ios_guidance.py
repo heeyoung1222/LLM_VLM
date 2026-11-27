@@ -73,6 +73,8 @@ class IOSGuidanceTests(unittest.TestCase):
         self.assertEqual(returned['box'], EDIT_PAGE_LABELS[1][1])
         self.assertEqual(returned['step'], 'confirm:profile_save')
         self.assertIn('맞으면', returned['text'])
+        self.assertNotIn('카메라', returned['text'])
+        self.assertNotIn('다르면', returned['text'])
         self.assertNotIn('저장됐', returned['text'])
 
     def test_unobserved_picker_confirmation_is_not_invented_and_history_survives(self):
@@ -84,11 +86,13 @@ class IOSGuidanceTests(unittest.TestCase):
         self.assertEqual(sparse['step'], 'point:profile_album')
         self.assertNotIn('box', sparse)
 
-    def test_identical_editor_without_observed_picker_only_offers_conditional_text(self):
+    def test_identical_editor_without_observed_picker_only_requests_camera(self):
         result = self.evaluate({}, EDIT_PAGE_LABELS, 'point:profile_album')
         self.assertEqual(result['mode'], 'wait')
         self.assertNotIn('box', result)
-        self.assertIn('이미 원하는 사진을 골랐다면', result['text'])
+        self.assertIn('카메라 버튼', result['text'])
+        self.assertNotIn('완료', result['text'])
+        self.assertNotIn('저장', result['text'])
         self.assertNotIn('visual_anchors', result)
         sparse = self.evaluate({}, [], result['step'])
         self.assertEqual(sparse['step'], 'wait:profile_camera')
@@ -99,14 +103,16 @@ class IOSGuidanceTests(unittest.TestCase):
         self.assertEqual(result['mode'], 'wait')
         self.assertEqual(result['step'], 'confirm:profile_save')
         self.assertNotIn('box', result)
-        self.assertIn('아직 확인하지 못', result['text'])
+        self.assertIn('확인해주세요', result['text'])
+        self.assertNotIn('저장됐', result['text'])
         profile = [('프로필 편집', [567, 73, 795, 115]),
                    ('AI 프로필 꾸미기', [326, 598, 677, 639])]
         returned = self.evaluate({'mode': 'done'}, profile, 'confirm:profile_save')
         self.assertEqual(returned['mode'], 'wait')
         self.assertEqual(returned['step'], 'confirm:profile_save')
         self.assertNotIn('box', returned)
-        self.assertIn('아직 확인하지 못', returned['text'])
+        self.assertIn('확인해주세요', returned['text'])
+        self.assertNotIn('저장됐', returned['text'])
 
     def test_observed_star_ocr_syllable_preserves_exact_profile_controls(self):
         edit = ('프로필편집', [567, 73, 795, 115])

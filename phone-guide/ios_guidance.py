@@ -50,9 +50,9 @@ def waiting(previous):
         return {'mode': 'wait', 'text': '내 프로필을 직접 선택해주세요.', 'step': previous}
     held_text = {
         'wait:profile_camera': '사진 메뉴나 편집 화면을 확인하고 있어요. 새 안내를 기다려주세요.',
-        'point:profile_album': '사진 선택 화면에서 원하는 사진을 직접 골라주세요. 사진 선택과 확인은 직접 진행해주세요.',
+        'point:profile_album': '사진 선택 화면에서 원하는 사진을 직접 골라주세요.',
         'confirm:profile_photo_preview': '사진 선택 다음 화면을 확인하고 있어요. 잠시 기다려주세요.',
-        'confirm:profile_save': '프로필 사진이 원하는 사진으로 보이는지 직접 확인해주세요. 저장 성공은 아직 확인하지 못했어요.',
+        'confirm:profile_save': '프로필 사진이 원하는 사진으로 보이는지 확인해주세요.',
     }.get(previous)
     if held_text:
         return {'mode': 'wait', 'text': held_text, 'step': previous}
@@ -147,12 +147,12 @@ def _analyze_ios(goal, previous, image):
             # than cancellation. Ask the user to verify the picture, not claim it.
             _diagnose(reason='profile_save_review', model_called=False)
             return {'mode': 'point', 'box': list(done),
-                    'text': '프로필 사진이 원하는 사진으로 보이는지 확인해주세요. 맞으면 오른쪽 위 ‘완료’를 눌러 저장하세요. 다르면 카메라에서 다시 고르세요.',
+                    'text': '선택한 프로필 사진이 맞으면 오른쪽 위 ‘완료’를 눌러 저장하세요.',
                     'step': 'confirm:profile_save'}
         if camera_context:
             _diagnose(reason='profile_camera_text', model_called=False)
             return {'mode': 'wait',
-                    'text': '사진을 바꾸려면 프로필 사진 오른쪽 아래의 작은 카메라 버튼을 누르세요. 이미 원하는 사진을 골랐다면 오른쪽 위 ‘완료’로 저장하세요.',
+                    'text': '프로필 사진 오른쪽 아래의 작은 카메라 버튼을 눌러주세요.',
                     'step': 'wait:profile_camera'}
     edits = [box for text, box in labels if text.replace(' ', '') == '프로필편집']
     chats = [box for text, box in labels if _self_chat_label(text)]

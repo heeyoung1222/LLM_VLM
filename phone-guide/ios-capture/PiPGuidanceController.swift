@@ -259,10 +259,13 @@ import OSLog
                 UIColor.systemOrange.setStroke(); let path = UIBezierPath(roundedRect: box, cornerRadius: 5)
                 path.lineWidth = 5; path.stroke()
                 draw("찾은 위치 확대", in: CGRect(x: 230, y: 14, width: 390, height: 40), size: 24)
-            } else {
-                draw("확실한 안내 위치가 없습니다", in: CGRect(x: 230, y: 65, width: 390, height: 160), size: 28)
             }
-            draw(String(caption.prefix(150)), in: CGRect(x: 230, y: 270, width: 390, height: 180), size: 27)
+            let instruction = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+            let instructionRect = valid
+                ? CGRect(x: 230, y: 270, width: 390, height: 180)
+                : CGRect(x: 230, y: 65, width: 390, height: 350)
+            draw(String((instruction.isEmpty ? "화면을 확인하고 있어요." : instruction).prefix(150)),
+                 in: instructionRect, size: 27)
             draw("수신 화면의 축소·확대 안내", in: CGRect(x: 14, y: 438, width: 600, height: 32), size: 19)
         }
         enqueue(image)
