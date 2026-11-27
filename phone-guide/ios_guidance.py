@@ -48,6 +48,14 @@ def waiting(previous):
         return {'mode': 'wait', 'text': '원하는 사진을 고르세요. 고르실 때까지 기다릴게요.', 'step': previous}
     if previous == 'wait:self_profile':
         return {'mode': 'wait', 'text': '내 프로필을 직접 선택해주세요.', 'step': previous}
+    held_text = {
+        'wait:profile_camera': '사진 메뉴나 편집 화면을 확인하고 있어요. 새 안내를 기다려주세요.',
+        'point:profile_album': '사진 선택 화면에서 원하는 사진을 직접 골라주세요. 사진 선택과 확인은 직접 진행해주세요.',
+        'confirm:profile_photo_preview': '사진 선택 다음 화면을 확인하고 있어요. 잠시 기다려주세요.',
+        'confirm:profile_save': '프로필 사진이 원하는 사진으로 보이는지 직접 확인해주세요. 저장 성공은 아직 확인하지 못했어요.',
+    }.get(previous)
+    if held_text:
+        return {'mode': 'wait', 'text': held_text, 'step': previous}
     return None
 
 
@@ -90,21 +98,36 @@ def _analyze_ios(goal, previous, image):
                 or ('허용안함' in texts and any(text in ('허용', '전체접근허용', '제한된접근허용') for text in texts)))
     if security:
         _diagnose(blocked=True, reason="blocked_prompt")
-        return held or dict(UNCLEAR)
+        return dict(UNCLEAR, step=previous if held else '')
     # Narrow text-evidence fast paths, independent of a model response. They
     # recognize explicit states, never a name, photo, or unlabeled icon.
+    # A foreground action sheet can leave edit controls visible behind it.
+    # Classify the observed photo-setting sheet before editor/picker fast paths.
+    album_label = '앨범에서사진/동영상선택'
+    menu_present = '프로필사진설정' in texts or album_label in texts or '커스텀프로필만들기' in texts
+    if menu_present:
+        controls = []
+        for expected in ('프로필사진설정', album_label, '커스텀프로필만들기'):
+            matches = [box for text, box in labels if text.replace(' ', '') == expected]
+            controls.append(matches[0] if len(matches) == 1 and _valid_box(matches[0]) else None)
+        if all(box is not None for box in controls):
+            title, album, custom = controls
+            cancels = [box for text, box in labels if text.replace(' ', '') == '취소'
+                       and _valid_box(box) and box[1] >= custom[3]]
+            if len(cancels) == 1 and title[3] <= album[1] and album[3] <= custom[1]:
+                _diagnose(reason='profile_photo_menu', model_called=False)
+                return {'mode': 'point', 'box': list(album),
+                        'text': '‘앨범에서 사진/동영상 선택’을 눌러주세요.',
+                        'step': 'point:profile_album'}
+        _diagnose(reason='profile_photo_menu_ambiguous', model_called=False)
+        return {'mode': 'wait', 'text': '프로필 사진 메뉴를 확인하고 있어요. 앨범 항목이 보이면 직접 선택해주세요.',
+                'step': previous if held else 'wait:profile_camera'}
     picker = '사진선택' in texts and ('최근항목' in texts or '앨범' in texts)
     if picker:
         _diagnose(reason="photo_picker")
-        result = waiting('wait:photo')
-        picker_anchors = []
-        for alternatives in (('사진선택',), ('최근항목', '앨범')):
-            matches = [box for text, box in labels if text.replace(' ', '') in alternatives]
-            if len(matches) == 1 and _valid_box(matches[0]):
-                picker_anchors.append(list(matches[0]))
-        if len(picker_anchors) == 2:
-            result['visual_anchors'] = picker_anchors
-        return result
+        # Headers may remain visible beneath a selection/confirmation sheet.
+        # Transition waits must be reanalyzed, not cached by unchanged headers.
+        return waiting('wait:photo')
     # Explicit edit-page context permits a relative textual instruction only.
     # Do not invent a bounding box for an unlabeled camera icon.
     edit_controls = []
@@ -119,11 +142,18 @@ def _analyze_ios(goal, previous, image):
                           and abs(cancel[1] - done[1]) <= 80
                           and 350 <= status[1] < background[1]
                           and status[3] <= background[1] and background[3] <= 850)
-        if camera_context and previous != 'wait:photo':
+        if camera_context and previous in ('wait:photo', 'confirm:profile_photo_preview', 'confirm:profile_save'):
+            # Returning to this identical editor does not prove selection rather
+            # than cancellation. Ask the user to verify the picture, not claim it.
+            _diagnose(reason='profile_save_review', model_called=False)
+            return {'mode': 'point', 'box': list(done),
+                    'text': '프로필 사진이 원하는 사진으로 보이는지 확인해주세요. 맞으면 오른쪽 위 ‘완료’를 눌러 저장하세요. 다르면 카메라에서 다시 고르세요.',
+                    'step': 'confirm:profile_save'}
+        if camera_context:
             _diagnose(reason='profile_camera_text', model_called=False)
-            return {'mode': 'wait', 'text': '프로필 사진 오른쪽 아래의 작은 카메라 버튼을 눌러주세요.',
-                    'step': 'wait:profile_camera',
-                    'visual_anchors': [list(cancel), list(done), list(background)]}
+            return {'mode': 'wait',
+                    'text': '사진을 바꾸려면 프로필 사진 오른쪽 아래의 작은 카메라 버튼을 누르세요. 이미 원하는 사진을 골랐다면 오른쪽 위 ‘완료’로 저장하세요.',
+                    'step': 'wait:profile_camera'}
     edits = [box for text, box in labels if text.replace(' ', '') == '프로필편집']
     chats = [box for text, box in labels if _self_chat_label(text)]
     posts = [box for text, box in labels if text.replace(' ', '') == '새게시물']
@@ -158,6 +188,9 @@ def _analyze_ios(goal, previous, image):
     if len(edits) > 1:
         _diagnose(reason="duplicate_edit")
         return held or dict(UNCLEAR)
+    if own_profile and previous == 'confirm:profile_save':
+        _diagnose(reason='profile_save_returned', model_called=False)
+        return waiting(previous)
     if own_profile and len(edits) == 1 and previous != 'wait:photo':
         box = edits[0]
         if _valid_box(box):
@@ -203,7 +236,7 @@ def _analyze_ios(goal, previous, image):
         # Require explicit preview context; actual Kakao variants still need evaluation.
         preview = any("미리보기" in text or "사진 편집" in text for text, _ in labels)
         if mode != "confirm" or not preview:
-            return dict(UNCLEAR)
+            return held or dict(UNCLEAR)
     elif held:
         # Visible unique edit text is evidence that the user left the friends
         # list by selecting their own profile; scrolling alone is insufficient.
@@ -211,8 +244,9 @@ def _analyze_ios(goal, previous, image):
             return held
     matches = [box for text, box in labels if text.replace(" ", "") == label.replace(" ", "")]
     if len(matches) != 1:
-        return dict(UNCLEAR)
+        return held or dict(UNCLEAR)
     box = matches[0]
     if not _valid_box(box):
-        return dict(UNCLEAR)
-    return {"mode": "point", "box": box, "text": f"‘{label}’을 눌러주세요.", "step": f"{mode}:{label}"}
+        return held or dict(UNCLEAR)
+    step = 'confirm:profile_photo_preview' if final else f'{mode}:{label}'
+    return {"mode": "point", "box": box, "text": f"‘{label}’을 눌러주세요.", "step": step}

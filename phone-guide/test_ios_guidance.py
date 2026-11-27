@@ -3,6 +3,16 @@ import unittest
 from unittest.mock import patch
 import ios_guidance as ios
 
+EDIT_PAGE_LABELS = [('취소', [56, 72, 177, 116]), ('완료', [822, 72, 941, 115]),
+                    ('상태메시지를 입력해 주세요', [20, 554, 455, 592]),
+                    ('배경편집', [430, 613, 609, 654])]
+PHOTO_MENU_LABELS = [('프로필 사진 설정', [350, 610, 650, 635]),
+                     ('앨범에서 사진/동영상 선택', [150, 655, 850, 690]),
+                     ('커스텀 프로필 만들기', [220, 720, 780, 755]),
+                     ('취소', [430, 825, 570, 860])]
+PHOTO_PICKER_LABELS = [('사진 선택', [100, 60, 400, 120]),
+                       ('최근 항목', [100, 150, 400, 220])]
+
 
 class IOSGuidanceTests(unittest.TestCase):
     def test_edit_page_camera_instruction_has_no_invented_target(self):
@@ -14,11 +24,89 @@ class IOSGuidanceTests(unittest.TestCase):
             self.assertEqual(result['step'], 'wait:profile_camera')
             self.assertEqual(result['mode'], 'wait')
             self.assertNotIn('box', result)
+            self.assertNotIn('visual_anchors', result)
             self.assertIn('카메라', result['text'])
             model.assert_not_called()
         for incomplete in (labels[:2], labels[:3], labels + [labels[0]]):
             self.assertEqual(self.evaluate({'mode': 'unclear'}, incomplete)['mode'], 'unclear')
-        self.assertEqual(self.evaluate({'mode': 'unclear'}, labels, 'wait:photo')['step'], 'wait:photo')
+        returned = self.evaluate({'mode': 'unclear'}, labels, 'wait:photo')
+        self.assertEqual(returned['step'], 'confirm:profile_save')
+        self.assertEqual(returned['mode'], 'point')
+        self.assertEqual(returned['box'], labels[1][1])
+        self.assertIn('맞으면', returned['text'])
+
+    def test_observed_photo_menu_precedes_visible_edit_background(self):
+        for previous in ('wait:profile_camera', 'point:profile_album', 'wait:photo'):
+            with self.subTest(previous=previous), \
+                    patch.object(ios, 'recognize', return_value=EDIT_PAGE_LABELS + PHOTO_MENU_LABELS), \
+                    patch.object(ios, 'infer_raw') as model:
+                result = ios.analyze_ios('프사', previous, 'mock-image')
+                self.assertEqual(result['mode'], 'point')
+                self.assertEqual(result['step'], 'point:profile_album')
+                self.assertEqual(result['box'], PHOTO_MENU_LABELS[1][1])
+                self.assertNotIn('visual_anchors', result)
+                model.assert_not_called()
+
+    def test_ambiguous_menu_never_reissues_background_camera_or_guesses_target(self):
+        misordered = [PHOTO_MENU_LABELS[0],
+                      ('앨범에서 사진/동영상 선택', [150, 760, 850, 795]),
+                      PHOTO_MENU_LABELS[2], PHOTO_MENU_LABELS[3]]
+        for menu in (PHOTO_MENU_LABELS[:2], PHOTO_MENU_LABELS + [PHOTO_MENU_LABELS[1]],
+                     misordered):
+            with self.subTest(menu=menu), \
+                    patch.object(ios, 'recognize', return_value=EDIT_PAGE_LABELS + menu), \
+                    patch.object(ios, 'infer_raw') as model:
+                result = ios.analyze_ios('프사', 'wait:profile_camera', 'mock-image')
+                self.assertEqual(result['mode'], 'wait')
+                self.assertNotIn('box', result)
+                self.assertNotIn('카메라 버튼', result['text'])
+                model.assert_not_called()
+
+    def test_menu_picker_and_returned_editor_keep_distinct_steps(self):
+        menu = self.evaluate({}, PHOTO_MENU_LABELS, 'wait:profile_camera')
+        picker = self.evaluate({}, PHOTO_PICKER_LABELS, menu['step'])
+        returned = self.evaluate({}, EDIT_PAGE_LABELS, picker['step'])
+        self.assertEqual(menu['step'], 'point:profile_album')
+        self.assertEqual(picker['step'], 'wait:photo')
+        self.assertNotIn('box', picker)
+        self.assertEqual(returned['mode'], 'point')
+        self.assertEqual(returned['box'], EDIT_PAGE_LABELS[1][1])
+        self.assertEqual(returned['step'], 'confirm:profile_save')
+        self.assertIn('맞으면', returned['text'])
+        self.assertNotIn('저장됐', returned['text'])
+
+    def test_unobserved_picker_confirmation_is_not_invented_and_history_survives(self):
+        labels = [('사진', [400, 50, 550, 100]), ('완료', [800, 50, 950, 100])]
+        result = self.evaluate({'mode': 'confirm', 'label': '완료'}, labels, 'wait:photo')
+        self.assertEqual(result['step'], 'wait:photo')
+        self.assertNotIn('box', result)
+        sparse = self.evaluate({}, [], 'point:profile_album')
+        self.assertEqual(sparse['step'], 'point:profile_album')
+        self.assertNotIn('box', sparse)
+
+    def test_identical_editor_without_observed_picker_only_offers_conditional_text(self):
+        result = self.evaluate({}, EDIT_PAGE_LABELS, 'point:profile_album')
+        self.assertEqual(result['mode'], 'wait')
+        self.assertNotIn('box', result)
+        self.assertIn('이미 원하는 사진을 골랐다면', result['text'])
+        self.assertNotIn('visual_anchors', result)
+        sparse = self.evaluate({}, [], result['step'])
+        self.assertEqual(sparse['step'], 'wait:profile_camera')
+        self.assertNotIn('box', sparse)
+
+    def test_save_review_never_reports_model_or_visual_completion(self):
+        result = self.evaluate({'mode': 'done'}, [], 'confirm:profile_save')
+        self.assertEqual(result['mode'], 'wait')
+        self.assertEqual(result['step'], 'confirm:profile_save')
+        self.assertNotIn('box', result)
+        self.assertIn('아직 확인하지 못', result['text'])
+        profile = [('프로필 편집', [567, 73, 795, 115]),
+                   ('AI 프로필 꾸미기', [326, 598, 677, 639])]
+        returned = self.evaluate({'mode': 'done'}, profile, 'confirm:profile_save')
+        self.assertEqual(returned['mode'], 'wait')
+        self.assertEqual(returned['step'], 'confirm:profile_save')
+        self.assertNotIn('box', returned)
+        self.assertIn('아직 확인하지 못', returned['text'])
 
     def test_observed_star_ocr_syllable_preserves_exact_profile_controls(self):
         edit = ('프로필편집', [567, 73, 795, 115])
@@ -161,11 +249,11 @@ class IOSGuidanceTests(unittest.TestCase):
             with self.subTest(labels=changed):
                 self.assertNotIn('box', self.evaluate({}, changed))
 
-    def test_picker_visual_anchors_are_real_valid_unique_boxes(self):
+    def test_picker_transition_wait_never_reuses_header_anchors(self):
         labels = [('사진 선택', (100, 60, 400, 120)), ('최근 항목', (100, 150, 400, 220))]
         result = self.evaluate({}, labels)
         self.assertEqual(result['mode'], 'wait')
-        self.assertEqual(result['visual_anchors'], [[100, 60, 400, 120], [100, 150, 400, 220]])
+        self.assertNotIn('visual_anchors', result)
         self.assertNotIn('box', result)
 
 
