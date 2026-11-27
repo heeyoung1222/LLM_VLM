@@ -4,6 +4,16 @@
 
 ## 2026-11-27 실제 안내 연결 0.8 준비
 
+최신재개: 사용자USB연결/진행승인,5시간잔여98%확인후개발/표시시험/빌드를반복하지않고배포준비만수행했다. 원인/QA담당의분리검토후relay8783/터널20241/AltServer/다운로드8784/터널20242복구. 기존출처토큰으로현재주소설정한개인IPA는 %LOCALAPPDATA%/PhoneGuide/install-ready/20261127-103137-live08/PhoneGuideCapture-Live08.ipa 이며 PRIVATE-bridge-setup.json과live-run-state.json을같은개인폴더에보관했다. 원본SHA검증,코드바이트불변/hostplist논리동일/확장연결설정만변경,0.8(8)와DiagnosticOnly=false,출처인증source-preview200,bridgeobserve200/movementfalse,외부다운로드바이트SHA일치를확인했다. 재시작주소고정은여전히미해결이다. 다운로드새링크는live-run-state에만저장(60분유효),예전Diagnostic07/Live08링크재사용금지.
+
+QA가사용자최종설치게이트진행에동의했다. 다음사용자조작은Live08설치(기존앱삭제불필요/확장Keep)→안내시작→PhoneGuideBroadcast방송시작→카카오톡내프로필. 창은하단에두고버튼누르기전확대표시를서버/사용자화면으로대조한다. 기존원본카드/PiP60초시험을반복하지않는다. 실기연결완료라고아직보고하지않았다.
+
+구현/교차검토/빌드 완료: 원격커밋e470de6, CI45862939543 성공. Capture0.8(8)/Bridge컴파일 및 Swift계약검사, iOS Simulator네이티브4개(기존버퍼3+진단→실제모드전환1)가0fail로통과했다. build/ios-run-45862939543/PhoneGuideCapture-unsigned.ipa와live-validation.json에보관했다. host/extensionCaptureDiagnosticOnly=false 확인, SHA256=8c3202e7bf55f7e08dff55aa155396a7fa3a1d44df3ce0a4ba0b07aff05228ab. 기존0.7표시게이트는실기통과했으나0.8실제안내는미설치/미검증이다. 같은CI/기본출력검사를다시하지않는다.
+
+QA권고로showStatus는과거레이어영상을flushAndRemoveImage로먼저지운뒤상태그림을만든다(그림생성실패해도이전목표가남지않음). UI중복stop이원격stop을누락시키지않도록barrier를수정했다. preview루프를지연시키는원격진단POST는제거하고독립로컬OSLog로관측한다. collect_pip_diagnostics.py의live/frameID허용목록검사13건통과. 새로운개인IPA설정/설치요청은아직하지않았다.
+
+다음 재개 지점(다시구현/컴파일하지말것): 사용량확인→필요하면relay8783/터널20241/AltServer재기동→build/ios-run-45862939543의검증된unsigned0.8을현재HTTPS/frame와기존출처토큰으로PC안에서configure_capture_ipa.configure→PRIVATE-bridge-setup.json의command_url도현재주소로갱신→개인IPA의0.8/flagfalse/주소/서명전상태검증→별도Live08파일명으로한번만배포/바이트검증→iPhone16설치→안내시작/방송/카카오톡내프로필→실제수신/확대/터치후갱신확인. 이전출처토큰은개인install-ready/20261126-215116의configuredIPA확장plist에서PC메모리로만읽을수있으며DPAPIrelayidentity와동일하다. 토큰출력/원격업로드금지. 현재quicktunnel이종료되면새주소로설정하므로만료된링크를전달하지않는다. 0.7Diagnostic07다운로드는지금0.8설치에재사용하면안된다.
+
 사용자가 시험 방송/작은 창 종료 후 이어서 진행하라고 승인했다. 시작 시5시간잔여39%. 검증된sharedARGB factory/1Hz/protectiontrue를유지하고 실제안내모드/오프라인표시시험을분리한다. beginLiveGuidance는testing=false/시험이미지/기존후보를지우며 실제수신frame만표시한다. sourceFrameID를host수신과renderer출력요청로그에연결한다. feed.start/stop은epoch로늦은응답UI부활을차단하고, stop통지의정상처리순서를새source-session보다앞에둔다. timeout후서버에서늦게처리되는원격stop까지절대차단하는session nonce는아직없으므로완전한원격경합해결로보고하지않는다.
 
 CaptureDiagnosticOnly=false로실제방송전송경로를복원한다. 0.7의표시시험UI는남기되이빌드에서방송하면PC로전송됨을명시한다. 수신실패/만료/종료는기존화면을상태패널로교체한다. 클라이언트JSON의bool/int/상자/이미지/역행frameID를검증하고개인정보없는네트워크독립로그를남긴다. 모델/OCR/출력방식변경은없다. 새GuidanceModeTests는진단→실제전환후1Hz타이머가시험카드를되살리지않는지실제로검사한다.
@@ -192,3 +202,6 @@ Capture 0.4 후보 소스를 준비했다: 기존 ReplayKit extension과 동일 
 중단한 프로젝트 프로세스: 8783 / python.exe / 18260, 8784 / python.exe / 6840, 20241 / cloudflared.exe / 19944, 20242 / cloudflared.exe / 22392, Project AltServer / 18424.
 중지 후 남은 프로젝트 listener 포트: .
 재개는 사용자 지시와 한도 확인 후 위 재개 순서를 따른다. 서버/터널/다운로드 및 프로젝트 AltServer는 다시 준비해야 한다. 기존 임시 다운로드 주소와 IPA의 임시 endpoint 유효성을 가정하지 않는다. iPhone 화면 방송/작은 창은 PC 프로세스 종료만으로 종료를 보장할 수 없으며, 휴대폰 설정은 변경하지 않았다.
+
+### 2026-11-27 한도 일시중지
+300분usedPercent=93/잔여7%확인으로팀전체작업중지. 원인/QA담당완료상태확인후interrupt. CI45862939543이미success종료, 미완료원격빌드없음. 중단프로세스: 8783/11260/python.exe, 8784/21448/python.exe, 20241/9172/cloudflared.exe, 20242/26952/cloudflared.exe, ProjectAltServer/20572. 남은프로젝트listener: . 0.8unsigned검증산출물/소스e470de6보존, 개인endpoint설정/실기설치미진행. 최신이인계문서는로컬저장했으며다음재개때전용checkout에명시적으로동기화한다. 자동재개하지않음. 다음은바로위0.8재개순서를따르고재빌드반복금지.
