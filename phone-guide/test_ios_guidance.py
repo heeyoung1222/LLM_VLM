@@ -15,6 +15,23 @@ PHOTO_PICKER_LABELS = [('사진 선택', [100, 60, 400, 120]),
 
 
 class IOSGuidanceTests(unittest.TestCase):
+    def test_observed_titleless_photo_preview_only_confirms_current_photo(self):
+        labels = [('확인', [818, 71, 943, 116]), ('12:30', [30, 20, 160, 45])]
+        for previous in ('point:profile_album', 'wait:photo', 'confirm:profile_photo_preview'):
+            with self.subTest(previous=previous), \
+                    patch.object(ios, 'recognize', return_value=labels), \
+                    patch.object(ios, 'infer_raw') as model:
+                result = ios.analyze_ios('프사', previous, 'mock-image')
+                self.assertEqual(result['mode'], 'wait')
+                self.assertNotIn('box', result)
+                self.assertEqual(result['step'], 'confirm:profile_photo_preview')
+                self.assertNotIn('완료', result['text'])
+                model.assert_not_called()
+        for invalid in (labels + [labels[0]], labels + [('비밀번호', [20, 400, 300, 450])],
+                        labels + [('완료', [600, 400, 800, 450])]):
+            self.assertNotIn('box', self.evaluate({'mode': 'unclear'}, invalid, 'wait:photo'))
+        self.assertNotIn('box', self.evaluate({'mode': 'unclear'}, labels, 'wait:profile_camera'))
+
     def test_edit_page_camera_instruction_has_no_invented_target(self):
         labels = [('취소', [56, 72, 177, 116]), ('완료', [822, 72, 941, 115]),
                   ('상태메시지를 입력해 주세요', [20, 554, 455, 592]),

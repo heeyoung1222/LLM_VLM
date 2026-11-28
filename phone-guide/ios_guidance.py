@@ -153,6 +153,19 @@ def _analyze_ios(goal, previous, image):
                 and list(titles[0]) != list(sections[0])):
             result['observed_step'] = 'wait:photo'
         return result
+    # Observed photo-edit preview has no title: a back icon, the photograph,
+    # editing tools and one top-right Confirm. It is not the profile Save page.
+    photo_flow = previous in ('point:profile_album', 'wait:photo', 'confirm:profile_photo_preview')
+    confirm_boxes = [box for text, box in labels if text.replace(' ', '') == '확인']
+    other_context = any(text in ('취소', '완료', '배경편집', '사진선택', '최근항목', '앨범')
+                        or text.startswith('상태메시지') for text in texts)
+    if (photo_flow and not other_context and len(confirm_boxes) == 1
+            and _valid_box(confirm_boxes[0]) and confirm_boxes[0][0] >= 650
+            and confirm_boxes[0][3] <= 200):
+        _diagnose(reason='profile_photo_preview_confirm', model_called=False)
+        return {'mode': 'wait',
+                'text': '원하는 사진이면 오른쪽 위 ‘확인’을 눌러주세요.',
+                'step': 'confirm:profile_photo_preview'}
     # Explicit edit-page context permits a relative textual instruction only.
     # Do not invent a bounding box for an unlabeled camera icon.
     edit_controls = []
