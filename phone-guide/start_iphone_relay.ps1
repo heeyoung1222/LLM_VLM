@@ -1,4 +1,4 @@
-param([switch]$CheckOnly, [switch]$ReloadGuidance)
+param([switch]$CheckOnly, [switch]$ReloadGuidance, [ValidateRange(1024,65535)][int]$Port = 8783)
 $ErrorActionPreference = 'Stop'
 
 function Get-LocalModels {
@@ -83,10 +83,10 @@ try {
         if ($env:IPHONE_SOURCE_TOKEN.Length -lt 24 -or $env:IPHONE_BRIDGE_TOKEN.Length -lt 24 -or $env:IPHONE_SOURCE_TOKEN -eq $env:IPHONE_BRIDGE_TOKEN) {
             throw 'Invalid role secrets; launch cancelled.'
         }
-        Write-Host 'Starting iPhone relay on 127.0.0.1:8783. Role tokens are not printed.'
+        Write-Host "Starting iPhone relay on 127.0.0.1:$Port. Role tokens are not printed."
         [string[]]$reloadOptions = @()
         if ($ReloadGuidance) { $reloadOptions += '--reload-guidance' }
-        & $pythonCommand.Source (Join-Path $PSScriptRoot 'iphone_relay.py') --host 127.0.0.1 --port 8783 @reloadOptions
+        & $pythonCommand.Source (Join-Path $PSScriptRoot 'iphone_relay.py') --host 127.0.0.1 --port $Port @reloadOptions
         if ($LASTEXITCODE -ne 0) { throw "Relay exited with status $LASTEXITCODE." }
     } finally {
         $env:IPHONE_SOURCE_TOKEN = $priorSource

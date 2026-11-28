@@ -1,3 +1,9 @@
+## 2026-11-28 0.10 재연결 패키지 검증 완료·사용자 설치 대기
+CI46103848304(aaf8e8c) success: host/ext컴파일·ad-hocAppGroup표식검증·native기존4+설정정책4·Swift계약통과. 개인configure0.10 ZIP/버전/host+ext MachO XML그룹및ADHOC플래그/프로파일·resource-seal부재/Info외바이트불변/외부다운로드바이트검증. current010-private-path.txt→개인live-run-state.json에download와A/B주소/해시. 현재device group/reconnect_verified=false이며실기성공아님.
+A 기존8783/backend48922/reloader+20241/tunnel7951 유지. 별도B 8786/backend12033/20243/tunnel93432 준비,같은DPAPIroles지만별도빈State(frame_id=-1)확인. 다운로드8784세션66084/20242터널5439(60분). 이포트들도한도중지시모두종료대상. start_iphone_relay.ps1에-Port추가,실제B기동검증. 주소/토큰repo기록없음.
+다음: 사용자방송/작은창종료→0.10기존앱업데이트/KeepExtensions→앱연결설정에서기본주소변경가능문구확인. 공유불가면추측재설치하지말고AltStore서명그룹/ALTAppGroups/실제container게이트확인. A방송성공/ack읽기확인후종료→B주소를UI저장→안내/방송재시작→B만새JPEG/frame/preview+설정ack일치+PiP실기확인으로재설치없는연결증명. B코드로새IPA를구성하지않는다. 성공하면개인bridge観測先Bへ切替/再開port8786記録、A整理가능.
+비차단남은점: 손상runtime파일로refresh실패시패널save까지disabled라기존연결재저장복구UX보완여지있음. 정상원자저장경로는URL/revision만저장하며실기게이트가먼저. 무료계정7일서명갱신은별도제약이며서버주소변경재설치문제와동일시하지않는다. 최초이번업데이트필요이유는기존0.9에runtime설정기능이없어서다.
+
 ## 2026-11-28 새 설치 없는 재연결 구현·실기 게이트 전
 이전0.9연속안내는사용자가전체정상이라고확인했음. 새우선순위는원거리보다주소만료후재설치제거. 0.10은AppGroup shared config에HTTPS origin+revision만저장,credential기존extInfo유지. host UI/feed는embeddedextension Bundle을사용,extension새방송시runtime우선load+revision ack. 실제컨테이너불가/손상설정은명확실패. 최초1회업데이트후주소저장+방송restart로연결하는목표이며실기무료서명/공유읽기성공전보장금지.
 공식AltStore Classic 소스의AppGroup등록/free차단없음/TEAMID mapping/ALTAppGroups기록확인,AltSign은MachOXMLentitlements추출. build는host/ext ad-hoc group entitlements표식넣고XML/adhoc/noAuthority/noembeddedprofile검증후resource seals제외한AltStore재서명입력물생성. Apple프로비저닝성공아님. configure기존resource signature거절유지.
