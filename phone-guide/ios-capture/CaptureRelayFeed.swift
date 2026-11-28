@@ -58,10 +58,6 @@ private struct CaptureRelayPreview {
         record("start", run: run, generation: generation)
         guard let plugins = Bundle.main.builtInPlugInsURL,
               let bundle = Bundle(url: plugins.appendingPathComponent("PhoneGuideBroadcast.appex")),
-              let raw = bundle.object(forInfoDictionaryKey: "RelayFrameURL") as? String,
-              let endpoint = URL(string: raw), endpoint.scheme == "https", endpoint.host?.isEmpty == false,
-              endpoint.user == nil, endpoint.password == nil, endpoint.query == nil, endpoint.fragment == nil,
-              endpoint.lastPathComponent == "frame",
               let credential = bundle.object(forInfoDictionaryKey: "RelaySourceToken") as? String,
               (32...512).contains(credential.count), !credential.contains("$("),
               !credential.contains("\n"), !credential.contains("\r") else {
@@ -70,7 +66,14 @@ private struct CaptureRelayPreview {
             record("failed", run: run, generation: generation, stage: "configuration", code: -1)
             return
         }
-        let configured = CaptureRelayConnection(base: endpoint.deletingLastPathComponent(), token: credential)
+        let settings: SharedRelaySettings.Snapshot
+        do { settings = try SharedRelaySettings.load(bundle: bundle) }
+        catch {
+            status = "연결 설정을 읽지 못했어요. 연결 설정에서 공유 상태와 주소를 확인하세요."
+            controller.showStatus(text: status)
+            return
+        }
+        let configured = CaptureRelayConnection(base: settings.baseURL, token: credential)
         connection = configured
         task = Task { [weak self, weak controller] in
             guard let self, let controller else { return }

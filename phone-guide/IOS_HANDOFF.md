@@ -1,3 +1,8 @@
+## 2026-11-28 새 설치 없는 재연결 구현·실기 게이트 전
+이전0.9연속안내는사용자가전체정상이라고확인했음. 새우선순위는원거리보다주소만료후재설치제거. 0.10은AppGroup shared config에HTTPS origin+revision만저장,credential기존extInfo유지. host UI/feed는embeddedextension Bundle을사용,extension새방송시runtime우선load+revision ack. 실제컨테이너불가/손상설정은명확실패. 최초1회업데이트후주소저장+방송restart로연결하는목표이며실기무료서명/공유읽기성공전보장금지.
+공식AltStore Classic 소스의AppGroup등록/free차단없음/TEAMID mapping/ALTAppGroups기록확인,AltSign은MachOXMLentitlements추출. build는host/ext ad-hoc group entitlements표식넣고XML/adhoc/noAuthority/noembeddedprofile검증후resource seals제외한AltStore재서명입력물생성. Apple프로비저닝성공아님. configure기존resource signature거절유지.
+신규native4정책검사포함CI필요. 실제두프로세스그룹공유/확장읽기ack/같은앱에서두서로다른서버주소로영상수신실증이최종게이트. 기존0.9기본표시/안내회귀반복불필요. 새주소가될때마다재다운로드요구말고0.10설정UI로검증한다. AppGroup실기불가시추측재설치중지하고서명profile게이트확인. 현재0.9서버/터널은유지.
+
 ## 2026-11-28 단계 보존 적용·저장 뒤 재편집 루프 방지
 사용자가이미완료를누른뒤원인부터이후도해결/토큰절약요청. 실제프로필복귀화면인데기존서버는point:프로필편집재시작안내확인. 고유프로필복귀+camera/menu/photo/confirm이력은wait:profile_returned로사진확인만안내,저장성공단정없음. compact프로필도두고유control로인식. 해당34검사와7단계합성연속전이1회PASS.
 개발전용--reload-guidance 구현: service_actions가검증된새모듈객체로교체,RelayState/sourceUUID/previous/image유지. 구문·서명검증실패는기존모듈유지. 이전inflight는분석epoch증가로discard,활성fresh현재화면만한큐재분석. returned이력stale역행차단. 독립QA승인,선택86검사통과(hotreload4건포함). 런타임오류전체자동복구기능아님. 감시파일직접편집금지/검사통과후원자교체AGENTS기록.

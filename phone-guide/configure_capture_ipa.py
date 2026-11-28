@@ -1,4 +1,7 @@
-"""Configure an UNSIGNED capture IPA locally, before free-account signing.
+"""Configure a capture IPA locally, before free-account signing.
+
+Build-produced ad-hoc Mach-O entitlement markers may be present for AltStore.
+Apple signing/provisioning is not supplied; resource-signature inputs are rejected.
 
 No Apple credentials are accepted. Private relay credentials never need to enter
 the cloud build job. This does not sign, install, or prove ReplayKit works.

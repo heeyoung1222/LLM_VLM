@@ -4,8 +4,7 @@ import ImageIO
 import CryptoKit
 import OSLog
 
-// No App Groups entitlement: private per-install configuration is embedded in
-// the extension Info.plist at build time. Do not commit the configured plist.
+// Connection origin is shared at runtime; source credentials remain bundled.
 final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
     private let lock = NSLock()
     private let worker = DispatchQueue(label: "phoneguide.capture")
@@ -41,17 +40,24 @@ final class SampleHandler: RPBroadcastSampleHandler, URLSessionTaskDelegate {
             logger.notice("Diagnostic broadcast started; no pixels encoded, no network")
             return
         }
-        guard let raw = Bundle.main.object(forInfoDictionaryKey: "RelayFrameURL") as? String,
-              let url = URL(string: raw), url.scheme == "https", url.host != nil,
-              url.user == nil, url.password == nil,
-              let credential = Bundle.main.object(forInfoDictionaryKey: "RelaySourceToken") as? String,
-              credential.count >= 32, !credential.contains("$(") else {
+        let settings: SharedRelaySettings.Snapshot
+        do {
+            settings = try SharedRelaySettings.load()
+            guard let credential = Bundle.main.object(forInfoDictionaryKey: "RelaySourceToken") as? String,
+                  (32...512).contains(credential.count), !credential.contains("$("),
+                  credential.rangeOfCharacter(from: .newlines) == nil else {
+                throw SharedRelaySettings.SettingsError.invalidConfiguration
+            }
+            endpoint = settings.baseURL.appendingPathComponent("frame")
+            token = credential
+            // Read acknowledgement is not evidence of network delivery or screen display.
+            try SharedRelaySettings.acknowledge(settings)
+            logger.notice("Connection configuration read origin=\(settings.origin.rawValue, privacy: .public)")
+        } catch {
             finishBroadcastWithError(NSError(domain: "PhoneGuide", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "자녀의 연결 설정이 필요합니다."]))
+                userInfo: [NSLocalizedDescriptionKey: "공유 연결 설정을 읽지 못했어요. 앱에서 공유 설정 상태를 확인하고 방송을 다시 시작해 주세요."]))
             return
         }
-        endpoint = url
-        token = credential
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 20

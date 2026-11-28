@@ -28,6 +28,7 @@ import ReplayKit
                         Text(relay.status).font(.footnote)
                         Button("안내 종료") { relay.stop(); pip.endLiveGuidance() }
                         Text("화면 방송은 iPhone에서 별도로 종료하세요.").font(.footnote)
+                        RelaySettingsPanel(guidanceActive: pip.isActive)
                     } else {
                     Text("화면 표시 확인").font(.largeTitle.bold())
                     Text("네트워크 없이 표시만 확인합니다.")
