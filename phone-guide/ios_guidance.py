@@ -117,14 +117,21 @@ def _analyze_ios(goal, previous, image):
         controls = []
         custom_present = '커스텀프로필만들기' in texts
         third_label = '커스텀프로필만들기' if custom_present else '기본이미지적용'
-        for alternatives in (('프로필사진설정',), (album_label,), (third_label,)):
+        for alternatives in (('프로필사진설정',), (album_label,)):
             matches = [box for text, box in labels if text.replace(' ', '') in alternatives]
             controls.append(matches[0] if len(matches) == 1 and _valid_box(matches[0]) else None)
         if all(box is not None for box in controls):
-            title, album, custom = controls
+            title, album = controls
+            optional = [box for text, box in labels if text.replace(' ', '') == third_label]
+            optional_valid = (not optional or (len(optional) == 1 and _valid_box(optional[0])
+                                              and album[3] <= optional[0][1]))
+            bottom = optional[0][3] if optional and optional_valid else album[3]
             cancels = [box for text, box in labels if text.replace(' ', '') == '취소'
-                       and _valid_box(box) and box[1] >= custom[3]]
-            if len(cancels) == 1 and title[3] <= album[1] and album[3] <= custom[1]:
+                       and _valid_box(box) and box[1] >= bottom]
+            centers = [(box[0] + box[2])/2 for box in (title, album) + tuple(cancels)]
+            centered = all(400 <= center <= 600 for center in centers) and max(centers)-min(centers) <= 100
+            if (optional_valid and len(cancels) == 1 and title[1] >= 250
+                    and title[3] <= album[1] and cancels[0][3] <= 980 and centered):
                 _diagnose(reason='profile_photo_menu', model_called=False)
                 return {'mode': 'point', 'box': list(album),
                         'text': '‘앨범에서 사진/동영상 선택’을 눌러주세요.',

@@ -68,6 +68,17 @@ class IOSGuidanceTests(unittest.TestCase):
         duplicate_custom = labels + [PHOTO_MENU_LABELS[2]]
         self.assertNotIn('box', self.evaluate({}, duplicate_custom, 'wait:profile_camera'))
 
+    def test_observed_three_anchor_menu_does_not_require_an_optional_row(self):
+        labels = [('프로필 사진 설정', [335, 390, 662, 433]),
+                  ('앨범에서 사진/동영상 선택', [257, 455, 742, 496]),
+                  ('취소', [434, 584, 563, 631]), ('취소', [56, 72, 177, 116])]
+        result = self.evaluate({}, labels, 'wait:profile_camera')
+        self.assertEqual(result['box'], labels[1][1])
+        self.assertEqual(result['observed_step'], 'point:profile_album')
+        for invalid in (labels + [labels[2]], labels[:2] + labels[3:],
+                        [labels[0], ('앨범에서 사진/동영상 선택', [20, 455, 350, 496])] + labels[2:]):
+            self.assertNotIn('box', self.evaluate({}, invalid, 'wait:profile_camera'))
+
     def test_ambiguous_menu_never_reissues_background_camera_or_guesses_target(self):
         misordered = [PHOTO_MENU_LABELS[0],
                       ('앨범에서 사진/동영상 선택', [150, 760, 850, 795]),
