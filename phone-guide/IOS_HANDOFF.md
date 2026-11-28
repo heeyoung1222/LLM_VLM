@@ -1,3 +1,12 @@
+## 2026-11-28 이번 실행 한정 0% 예외 재개
+사용자이번실행만0%까지승인,다음부터8%중지복귀AGENTS기록. 메뉴custom누락/basic대체/custom우선및중복거절31검사통과/QA승인,backend95153배포. relay7951/download63580/tunnel5439복구. 기존0.9와extension주소만다른개인IPA재설정/bridge이동비활성/외부바이트검증. current09개인포인터/record에현재링크저장. AltServer자동실행포함묶음명령은정책차단되어실행안됨,사용자직접실행필요. 실기재설치/메뉴관측/사진선택후저장안내검증남음. 임시주소내장한계미해결.
+
+## 한도 중지 — 2026-11-28 메뉴 실기 보강 도중
+주간잔여7%(5시간36%)확인으로팀전체작업중지. 담당agent둘interrupt,8783/8784/20241/20242 프로젝트서버·터널과프로젝트AltServer종료. 자동재개금지. iPhone방송/작은창은PC종료만으로종료보장안됨.
+실기관측: 프로필사진메뉴에서custom항목OCR누락,기본이미지적용OCR존재때문에profile_photo_menu_ambiguous. safe controls title[335,358,662,400],album[255,421,742,465],basic[337,552,662,595],foregroundcancel[436,616,563,663],backgroundcancel[56,72,177,116]. 이미지저장없음.
+미배포변경: ios_guidance.py/test_ios_guidance.py에custom대신basic도제3anchor로허용한최초수정,관련30건통과/QA읽기승인. 그러나custom+basic둘다정상OCR될때ambiguous가되는새회귀를root가지적하고수정요청직후중지했다. 최종수정/검사여부미확정. 다음재개는먼저working diff확인: custom고유1개면기존custom규칙사용,custom0개일때만basic고유1개대체;custom중복은basic우회금지. 둘동시정상OCR회귀검사1건필요. QA독립읽기후backend배포. 현재이작은메뉴수정은서버미배포/미커밋.
+이전서버수정6d235db는완료: 빠른menu/picker→editor관측이력전달. 실제이번메뉴완전관측이먼저필요. 다음은한도회복후사용자명시재개→사용량확인→로컬변경검토/검사/QA→서버/터널복구→메뉴인식→앨범/사진선택후완료안내실기확인. 임시주소재발급은현재앱주소내장한계로재설치필요할수있으며고정주소해결미완료. 개인current09ポインタとlive-run-stateはローカル保管;토큰/화면repo업로드금지.
+
 ## 2026-11-28 사진 선택 후 저장 안내 이력 유실 수정
 실제사진선택후editor RAM확인: 고유4OCR편집문맥정상이나서버profile_camera_text로카메라를다시안내. 실제RAM이미지에새adapter를메뉴관측이력조건으로검사해confirm:profile_save/target출력확인(실기전체안내성공과구별).
 수정: point:profile_album도고유editor복귀시'원하는사진이면완료'조건부안내허용,카메라이력단독승격금지. 실제OCR메뉴/picker만observed_step표식. RelayState dequeue시같은session/goal최신previous사용. 분석중새JPEG면지난위치/문구는discard하되신선한동일captureUUID의확정OCR관측이력만보존한다. pause/stop/goal/session/TTL/미확인·모델표식/더진행된이력역행차단. 진단previous/result는고정8단계+other만기록.

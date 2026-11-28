@@ -115,8 +115,10 @@ def _analyze_ios(goal, previous, image):
     menu_present = '프로필사진설정' in texts or album_label in texts or '커스텀프로필만들기' in texts
     if menu_present:
         controls = []
-        for expected in ('프로필사진설정', album_label, '커스텀프로필만들기'):
-            matches = [box for text, box in labels if text.replace(' ', '') == expected]
+        custom_present = '커스텀프로필만들기' in texts
+        third_label = '커스텀프로필만들기' if custom_present else '기본이미지적용'
+        for alternatives in (('프로필사진설정',), (album_label,), (third_label,)):
+            matches = [box for text, box in labels if text.replace(' ', '') in alternatives]
             controls.append(matches[0] if len(matches) == 1 and _valid_box(matches[0]) else None)
         if all(box is not None for box in controls):
             title, album, custom = controls

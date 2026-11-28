@@ -48,6 +48,26 @@ class IOSGuidanceTests(unittest.TestCase):
                 self.assertNotIn('visual_anchors', result)
                 model.assert_not_called()
 
+    def test_observed_basic_image_row_can_ground_menu_when_custom_row_is_missing(self):
+        labels = [('프로필 사진 설정', [335, 358, 662, 400]),
+                  ('앨범에서 사진/동영상 선택', [255, 421, 742, 465]),
+                  ('기본 이미지 적용', [337, 552, 662, 595]),
+                  ('취소', [436, 616, 563, 663]), ('취소', [56, 72, 177, 116])]
+        result = self.evaluate({}, labels, 'wait:profile_camera')
+        self.assertEqual(result['box'], labels[1][1])
+        self.assertEqual(result['observed_step'], 'point:profile_album')
+        for invalid in (labels + [labels[2]], labels[:3] + labels[4:]):
+            self.assertNotIn('box', self.evaluate({}, invalid, 'wait:profile_camera'))
+
+    def test_menu_prefers_unique_custom_when_both_custom_and_basic_are_visible(self):
+        basic = ('기본 이미지 적용', [337, 770, 662, 805])
+        labels = PHOTO_MENU_LABELS + [basic]
+        result = self.evaluate({}, labels, 'wait:profile_camera')
+        self.assertEqual(result['box'], PHOTO_MENU_LABELS[1][1])
+        self.assertEqual(result['observed_step'], 'point:profile_album')
+        duplicate_custom = labels + [PHOTO_MENU_LABELS[2]]
+        self.assertNotIn('box', self.evaluate({}, duplicate_custom, 'wait:profile_camera'))
+
     def test_ambiguous_menu_never_reissues_background_camera_or_guesses_target(self):
         misordered = [PHOTO_MENU_LABELS[0],
                       ('앨범에서 사진/동영상 선택', [150, 760, 850, 795]),
