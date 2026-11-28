@@ -11,7 +11,7 @@ _diagnostic_lock = threading.Lock()
 _diagnostics = {}
 _DIAGNOSTIC_STEPS = frozenset(('', 'wait:photo', 'wait:self_profile',
     'wait:profile_camera', 'point:프로필 편집', 'point:profile_album',
-    'confirm:profile_photo_preview', 'confirm:profile_save'))
+    'confirm:profile_photo_preview', 'confirm:profile_save', 'wait:profile_returned'))
 
 
 def _diagnostic_step(value):
@@ -60,6 +60,7 @@ def waiting(previous):
         'point:profile_album': '사진 선택 화면에서 원하는 사진을 직접 골라주세요.',
         'confirm:profile_photo_preview': '사진 선택 다음 화면을 확인하고 있어요. 잠시 기다려주세요.',
         'confirm:profile_save': '프로필 사진이 원하는 사진으로 보이는지 확인해주세요.',
+        'wait:profile_returned': '프로필 화면으로 돌아왔어요. 사진을 확인해주세요.',
     }.get(previous)
     if held_text:
         return {'mode': 'wait', 'text': held_text, 'step': previous}
@@ -218,7 +219,7 @@ def _analyze_ios(goal, previous, image):
     decoration_layout = (len(edits) == len(decorations) == 1
                          and all(_valid_box(box) for box in (edits[0], decorations[0]))
                          and edits[0][0] >= 450 and edits[0][3] <= 250
-                         and decorations[0][1] >= 400
+                         and decorations[0][1] >= 200
                          and decorations[0][1] > edits[0][3])
     own_profile = (explicit_profile and len(chats) == 1) or action_row or current_layout or decoration_layout
     _diagnose(edit=bool(edits), self_chat=bool(chats), explicit_profile=explicit_profile,
@@ -226,9 +227,11 @@ def _analyze_ios(goal, previous, image):
     if len(edits) > 1:
         _diagnose(reason="duplicate_edit")
         return held or dict(UNCLEAR)
-    if own_profile and previous == 'confirm:profile_save':
+    if own_profile and previous in ('wait:profile_camera', 'point:profile_album', 'wait:photo',
+                                    'confirm:profile_photo_preview', 'confirm:profile_save',
+                                    'wait:profile_returned'):
         _diagnose(reason='profile_save_returned', model_called=False)
-        return waiting(previous)
+        return waiting('wait:profile_returned')
     if own_profile and len(edits) == 1 and previous != 'wait:photo':
         box = edits[0]
         if _valid_box(box):

@@ -11,6 +11,7 @@ from bridge_diagnostics import validate_snapshot
 class RelayState:
     def __init__(self, analyzer, *, ttl=8, clock=time.time):
         self.analyzer = analyzer
+        self.adapter_diagnostics = None
         self.ttl = ttl
         self.clock = clock
         self.lock = threading.Lock()
@@ -52,6 +53,38 @@ class RelayState:
         self.source_view_at = None
         self._reset_source_preview_observations()
         self.command = self._command('clear', None, '화면 연결을 기다리고 있어요.')
+
+    def replace_analyzer(self, analyzer, diagnostics):
+        """Dev-only rule swap: preserve source/session data and navigation history."""
+        if not callable(analyzer) or not callable(diagnostics):
+            raise ValueError('invalid adapter')
+        start_worker = False
+        with self.lock:
+            self.analyzer = analyzer
+            self.adapter_diagnostics = diagnostics
+            # Invalidate old in-flight results strictly, even if their visual
+            # anchors still match. Never reset previous, pixels or capture UUID.
+            self.session_generation += 1
+            self.generation += 1
+            self.pending = None
+            self.candidate_box = self.visual_instruction = None
+            self.guide_image = self.guide_anchors = self.guide_goal = None
+            self.command = self._command('clear', None, '새 안내를 확인하고 있어요.')
+            now = self.clock()
+            source_live = (self.capture_state is None or
+                           (self.transport_seen is not None and now - self.transport_seen < 3))
+            fresh = (self.active and not self.source_suspended and source_live and self.latest_image is not None
+                     and self.latest_goal is not None
+                     and (now - self.last_seen < self.ttl or self._static_valid()))
+            if fresh:
+                self.pending = (self.generation, self.session_generation, self.latest_goal,
+                                self.latest_image, self.previous)
+                if not self.running:
+                    self.running = True
+                    start_worker = True
+        if start_worker:
+            threading.Thread(target=self._analyze, daemon=True).start()
+        return fresh
 
     def _reset_source_preview_observations(self):
         self.source_preview_requests = 0
@@ -307,7 +340,7 @@ class RelayState:
         if (not isinstance(step, str) or step not in expected_modes
                 or result.get('step') != step or result.get('mode') != expected_modes[step]):
             return
-        if self.previous in ('confirm:profile_photo_preview', 'confirm:profile_save'):
+        if self.previous in ('confirm:profile_photo_preview', 'confirm:profile_save', 'wait:profile_returned'):
             return
         if step == 'point:profile_album' and self.previous == 'wait:photo':
             return

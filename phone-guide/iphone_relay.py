@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 import threading
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from iphone_relay_state import RelayState
@@ -66,6 +67,27 @@ class RelayServer(ThreadingHTTPServer):
         self.state = RelayState(analyzer)
         self.state.movement_enabled = allow_movement
         self.slots = threading.BoundedSemaphore(8)
+        self.guidance_reloader = None
+
+    def enable_guidance_reload(self):
+        from guidance_reload import GuidanceReloader
+        # Cache the original module first so rejected future source edits cannot
+        # break the default import-based adapter or diagnostic fallback.
+        import ios_guidance
+        self.guidance_reloader = GuidanceReloader(Path(__file__).with_name('ios_guidance.py'), self.state)
+        self.guidance_reloader.poll(force=True)
+
+    def service_actions(self):
+        if self.guidance_reloader is not None:
+            self.guidance_reloader.poll()
+
+    def guidance_diagnostics(self):
+        with self.state.lock:
+            provider = self.state.adapter_diagnostics
+        if provider is None:
+            from ios_guidance import get_diagnostics
+            provider = get_diagnostics
+        return provider()
 
     def process_request(self, request, address):
         if not self.slots.acquire(blocking=False):
@@ -142,9 +164,10 @@ class RelayHandler(BaseHTTPRequestHandler):
         if self.path == '/status':
             if not self.authorized('bridge'):
                 return self.respond(401, {'error': 'unauthorized'})
-            from ios_guidance import get_diagnostics
             status = self.server.state.status()
-            status['analysis_detail'] = get_diagnostics()
+            status['analysis_detail'] = self.server.guidance_diagnostics()
+            if self.server.guidance_reloader is not None:
+                status['guidance_reload'] = self.server.guidance_reloader.status()
             return self.respond(200, status)
         if self.path != '/command':
             self.respond(404, {'error': 'not_found'})
@@ -239,11 +262,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8783)
+    parser.add_argument('--reload-guidance', action='store_true',
+                        help='Dev only: validate and reload changed guidance rules without resetting state')
     args = parser.parse_args()
     print('Preparing local OCR before accepting phone screens...', flush=True)
     warmup_ocr()
     server = RelayServer((args.host, args.port), os.environ.get('IPHONE_SOURCE_TOKEN', ''),
                          os.environ.get('IPHONE_BRIDGE_TOKEN', ''))
+    if args.reload_guidance:
+        server.enable_guidance_reload()
     print('iPhone relay ready; waiting for phone screen sharing.', flush=True)
     try:
         server.serve_forever()

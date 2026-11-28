@@ -199,10 +199,24 @@ class IOSGuidanceTests(unittest.TestCase):
                    ('AI 프로필 꾸미기', [326, 598, 677, 639])]
         returned = self.evaluate({'mode': 'done'}, profile, 'confirm:profile_save')
         self.assertEqual(returned['mode'], 'wait')
-        self.assertEqual(returned['step'], 'confirm:profile_save')
+        self.assertEqual(returned['step'], 'wait:profile_returned')
         self.assertNotIn('box', returned)
         self.assertIn('확인해주세요', returned['text'])
         self.assertNotIn('저장됐', returned['text'])
+
+    def test_profile_return_does_not_restart_editing_or_claim_save(self):
+        profile = [('프로필 편집', [550, 73, 820, 120]),
+                   ('AI 프로필 꾸미기', [324, 250, 677, 290])]
+        for previous in ('wait:profile_camera', 'point:profile_album', 'wait:photo',
+                         'confirm:profile_photo_preview', 'confirm:profile_save',
+                         'wait:profile_returned'):
+            with self.subTest(previous=previous):
+                result = self.evaluate({}, profile, previous)
+                self.assertEqual(result['step'], 'wait:profile_returned')
+                self.assertNotIn('box', result)
+                self.assertNotIn('편집’을', result['text'])
+                self.assertNotIn('저장됐', result['text'])
+        self.assertEqual(self.evaluate({}, profile)['step'], 'point:프로필 편집')
 
     def test_observed_star_ocr_syllable_preserves_exact_profile_controls(self):
         edit = ('프로필편집', [567, 73, 795, 115])
