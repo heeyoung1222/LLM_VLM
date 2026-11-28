@@ -47,13 +47,12 @@ enum SharedRelaySettings {
 
     static func availability(bundle: Bundle = .main) throws -> URL {
         let group = try resolvedGroupID(bundle.infoDictionary ?? [:])
-        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group),
-              FileManager.default.isWritableFile(atPath: directory.path)
+        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         else { throw SettingsError.unavailableContainer }
         return directory
     }
 
-    static func load(bundle: Bundle = .main) throws -> Snapshot {
+    static func load(bundle: Bundle = .main, bundledConfiguration: Bundle? = nil) throws -> Snapshot {
         let directory = try availability(bundle: bundle)
         let file = directory.appendingPathComponent("relay-connection.json")
         if FileManager.default.fileExists(atPath: file.path) {
@@ -63,23 +62,29 @@ enum SharedRelaySettings {
             }
             return Snapshot(baseURL: try validatedBaseURL(config.baseURL), revision: config.revision, origin: .runtime)
         }
-        guard let raw = bundle.object(forInfoDictionaryKey: "RelayFrameURL") as? String,
-              let frameURL = URL(string: raw), frameURL.lastPathComponent == "frame" else {
-            throw SettingsError.invalidConfiguration
-        }
-        // Absence alone permits the explicit legacy bundled origin. Corruption does not.
-        let base = try validatedBaseURL(frameURL.deletingLastPathComponent().absoluteString)
+        let fallbackBundle = bundledConfiguration ?? bundle
+        let base = try bundledBaseURL(info: fallbackBundle.infoDictionary ?? [:])
         return Snapshot(baseURL: base, revision: "bundled", origin: .bundled)
     }
 
+    static func bundledBaseURL(info: [String: Any]) throws -> URL {
+        guard let raw = info["RelayFrameURL"] as? String,
+              let frameURL = URL(string: raw), frameURL.lastPathComponent == "frame" else {
+            throw SettingsError.invalidConfiguration
+        }
+        // Only the fallback URL comes from an embedded extension. Container identity
+        // always comes from the caller process's bundle passed to availability.
+        return try validatedBaseURL(frameURL.deletingLastPathComponent().absoluteString)
+    }
+
     @discardableResult
-    static func save(baseURL raw: String, bundle: Bundle = .main) throws -> Snapshot {
+    static func save(baseURL raw: String, bundle: Bundle = .main, bundledConfiguration: Bundle? = nil) throws -> Snapshot {
         let url = try validatedBaseURL(raw)
         let directory = try availability(bundle: bundle)
         let revision = UUID().uuidString
         let config = Configuration(version: 1, baseURL: url.absoluteString, revision: revision)
         try JSONEncoder().encode(config).write(to: directory.appendingPathComponent("relay-connection.json"), options: .atomic)
-        let saved = try load(bundle: bundle)
+        let saved = try load(bundle: bundle, bundledConfiguration: bundledConfiguration)
         guard saved.revision == revision, saved.baseURL == url else { throw SettingsError.invalidConfiguration }
         return saved
     }

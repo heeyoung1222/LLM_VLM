@@ -7,8 +7,8 @@ settings:
     SWIFT_VERSION: '5.0'
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: '1'
-    MARKETING_VERSION: '0.10'
-    CURRENT_PROJECT_VERSION: '10'
+    MARKETING_VERSION: '0.11'
+    CURRENT_PROJECT_VERSION: '11'
 configFiles:
   Debug: Private.xcconfig
   Release: Private.xcconfig

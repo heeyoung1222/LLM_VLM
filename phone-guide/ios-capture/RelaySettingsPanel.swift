@@ -33,26 +33,36 @@ struct RelaySettingsPanel: View {
     }
 
     private func refresh() {
-        guard let bundle = broadcastBundle else { unavailable(); return }
+        guard let bundle = broadcastBundle else {
+            available = false
+            message = "화면 방송 기능을 찾지 못했어요. 개발팀에 이 문구를 알려주세요."
+            return
+        }
         do {
-            _ = try SharedRelaySettings.availability(bundle: bundle)
-            let settings = try SharedRelaySettings.load(bundle: bundle)
+            _ = try SharedRelaySettings.availability()
             available = true
+        } catch {
+            unavailable(error)
+            return
+        }
+        do {
+            let settings = try SharedRelaySettings.load(bundledConfiguration: bundle)
             address = settings.baseURL.absoluteString
-            if (try? SharedRelaySettings.readAcknowledgement(bundle: bundle)) == settings.revision {
+            if (try? SharedRelaySettings.readAcknowledgement()) == settings.revision {
                 message = "화면 방송이 현재 연결 설정을 읽은 것을 확인했어요."
             } else if settings.origin == .bundled {
                 message = "현재 설치된 기본 주소를 사용 중이에요. 새 주소를 저장할 수 있어요."
             } else {
                 message = "주소가 저장됐어요. 방송을 다시 시작한 뒤 설정 전달을 확인하세요."
             }
-        } catch { unavailable() }
+        } catch {
+            message = "저장된 주소를 읽지 못했어요. 새 연결 주소를 입력해 저장해주세요."
+        }
     }
 
     private func save() {
-        guard let bundle = broadcastBundle else { unavailable(); return }
         do {
-            let saved = try SharedRelaySettings.save(baseURL: address.trimmingCharacters(in: .whitespacesAndNewlines), bundle: bundle)
+            let saved = try SharedRelaySettings.save(baseURL: address.trimmingCharacters(in: .whitespacesAndNewlines))
             address = saved.baseURL.absoluteString
             message = "저장했어요. 안내와 화면 방송을 다시 시작하세요."
         } catch {
@@ -60,8 +70,15 @@ struct RelaySettingsPanel: View {
         }
     }
 
-    private func unavailable() {
+    private func unavailable(_ error: Error) {
         available = false
-        message = "공유 연결 설정을 사용할 수 없어요. 개발팀 확인이 필요합니다."
+        switch error {
+        case SharedRelaySettings.SettingsError.invalidGroup:
+            message = "앱의 공유 그룹 정보를 확인하지 못했어요. 개발팀 확인이 필요합니다."
+        case SharedRelaySettings.SettingsError.unavailableContainer:
+            message = "앱의 공유 저장 공간에 접근하지 못했어요. 개발팀 확인이 필요합니다."
+        default:
+            message = "연결 설정 준비에 실패했어요. 개발팀 확인이 필요합니다."
+        }
     }
 }

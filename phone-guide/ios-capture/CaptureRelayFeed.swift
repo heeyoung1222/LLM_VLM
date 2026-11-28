@@ -67,7 +67,7 @@ private struct CaptureRelayPreview {
             return
         }
         let settings: SharedRelaySettings.Snapshot
-        do { settings = try SharedRelaySettings.load(bundle: bundle) }
+        do { settings = try SharedRelaySettings.load(bundledConfiguration: bundle) }
         catch {
             status = "연결 설정을 읽지 못했어요. 연결 설정에서 공유 상태와 주소를 확인하세요."
             controller.showStatus(text: status)

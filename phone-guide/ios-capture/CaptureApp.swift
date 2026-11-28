@@ -76,7 +76,7 @@ import ReplayKit
                         if diagnostic { pip.prepareDisplayTest() }
                         else { pip.beginLiveGuidance() }
                     }.disabled(pip.isActive)
-                    Text("0.8 · 작은 창 안의 확대 안내 · 자동으로 누르지 않습니다.")
+                    Text("\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · 작은 창 안의 확대 안내 · 자동으로 누르지 않습니다.")
                         .font(.footnote).foregroundColor(.secondary)
                 }.padding(24)
             }.onAppear { if diagnostic { pip.prepareDisplayTest() } else { pip.beginLiveGuidance() } }

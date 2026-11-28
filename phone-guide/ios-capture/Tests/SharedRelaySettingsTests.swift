@@ -28,4 +28,13 @@ final class SharedRelaySettingsTests: XCTestCase {
             XCTAssertThrowsError(try SharedRelaySettings.resolvedGroupID(["ALTAppGroups": value]))
         }
     }
+    func testBundledConfigurationDoesNotResolveContainerIdentity() throws {
+        let host: [String: Any] = ["ALTAppGroups": [SharedRelaySettings.canonicalGroup + ".ABCDE12345"]]
+        let extensionInfo: [String: Any] = ["ALTAppGroups": ["group.unrelated"],
+                                           "RelayFrameURL": "https://relay.example/frame"]
+        XCTAssertEqual(try SharedRelaySettings.resolvedGroupID(host), SharedRelaySettings.canonicalGroup + ".ABCDE12345")
+        XCTAssertEqual(try SharedRelaySettings.bundledBaseURL(info: extensionInfo).host, "relay.example")
+        XCTAssertThrowsError(try SharedRelaySettings.bundledBaseURL(info: host))
+        XCTAssertThrowsError(try SharedRelaySettings.resolvedGroupID(extensionInfo))
+    }
 }
