@@ -9,6 +9,13 @@ from pip_visual_mask import mask_guidance_window
 MODEL = os.environ.get("PHONE_GUIDE_MODEL", "qwen3.5:2b")
 _diagnostic_lock = threading.Lock()
 _diagnostics = {}
+_DIAGNOSTIC_STEPS = frozenset(('', 'wait:photo', 'wait:self_profile',
+    'wait:profile_camera', 'point:프로필 편집', 'point:profile_album',
+    'confirm:profile_photo_preview', 'confirm:profile_save'))
+
+
+def _diagnostic_step(value):
+    return value if isinstance(value, str) and value in _DIAGNOSTIC_STEPS else 'other'
 
 
 def _diagnose(**values):
@@ -64,7 +71,8 @@ def analyze_ios(goal, previous, image):
         _diagnostics.clear()
         _diagnostics.update(ocr_count=0, edit=False, self_chat=False,
                             explicit_profile=False, blocked=False, model_called=False,
-                            reason="unsupported_goal", model_timeout_seconds=6)
+                            reason="unsupported_goal", model_timeout_seconds=6,
+                            previous_step=_diagnostic_step(previous))
     try:
         image, excluded = mask_guidance_window(image)
     except Exception:
@@ -72,7 +80,7 @@ def analyze_ios(goal, previous, image):
         excluded = []
     _diagnose(pip_regions=len(excluded))
     result = _analyze_ios(goal, previous, image)
-    _diagnose(mode=result['mode'])
+    _diagnose(mode=result['mode'], result_step=_diagnostic_step(result.get('step')))
     return result
 
 
@@ -118,7 +126,8 @@ def _analyze_ios(goal, previous, image):
                 _diagnose(reason='profile_photo_menu', model_called=False)
                 return {'mode': 'point', 'box': list(album),
                         'text': '‘앨범에서 사진/동영상 선택’을 눌러주세요.',
-                        'step': 'point:profile_album'}
+                        'step': 'point:profile_album',
+                        'observed_step': 'point:profile_album'}
         _diagnose(reason='profile_photo_menu_ambiguous', model_called=False)
         return {'mode': 'wait', 'text': '프로필 사진 메뉴를 확인하고 있어요. 앨범 항목이 보이면 직접 선택해주세요.',
                 'step': previous if held else 'wait:profile_camera'}
@@ -127,7 +136,14 @@ def _analyze_ios(goal, previous, image):
         _diagnose(reason="photo_picker")
         # Headers may remain visible beneath a selection/confirmation sheet.
         # Transition waits must be reanalyzed, not cached by unchanged headers.
-        return waiting('wait:photo')
+        result = waiting('wait:photo')
+        titles = [box for text, box in labels if text.replace(' ', '') == '사진선택']
+        sections = [box for text, box in labels if text.replace(' ', '') in ('최근항목', '앨범')]
+        if (len(titles) == len(sections) == 1
+                and all(_valid_box(box) for box in (titles[0], sections[0]))
+                and list(titles[0]) != list(sections[0])):
+            result['observed_step'] = 'wait:photo'
+        return result
     # Explicit edit-page context permits a relative textual instruction only.
     # Do not invent a bounding box for an unlabeled camera icon.
     edit_controls = []
@@ -142,12 +158,12 @@ def _analyze_ios(goal, previous, image):
                           and abs(cancel[1] - done[1]) <= 80
                           and 350 <= status[1] < background[1]
                           and status[3] <= background[1] and background[3] <= 850)
-        if camera_context and previous in ('wait:photo', 'confirm:profile_photo_preview', 'confirm:profile_save'):
+        if camera_context and previous in ('point:profile_album', 'wait:photo', 'confirm:profile_photo_preview', 'confirm:profile_save'):
             # Returning to this identical editor does not prove selection rather
             # than cancellation. Ask the user to verify the picture, not claim it.
             _diagnose(reason='profile_save_review', model_called=False)
             return {'mode': 'point', 'box': list(done),
-                    'text': '선택한 프로필 사진이 맞으면 오른쪽 위 ‘완료’를 눌러 저장하세요.',
+                    'text': '프로필 사진이 원하는 사진이면 오른쪽 위 ‘완료’를 눌러 저장하세요.',
                     'step': 'confirm:profile_save'}
         if camera_context:
             _diagnose(reason='profile_camera_text', model_called=False)

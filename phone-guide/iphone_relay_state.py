@@ -226,8 +226,18 @@ class RelayState:
                 if item is None:
                     self.running = False
                     return
-            generation, session_generation, goal, image, previous = item
-            item = None
+                generation, session_generation, goal, image, _submitted_previous = item
+                item = None
+                if session_generation != self.session_generation or not self.active or goal != self.latest_goal:
+                    image = None
+                    self.discarded_analyses += 1
+                    continue
+                # A queued frame may predate the preceding analysis result.
+                # Use the latest accepted history from this same session/goal,
+                # not the snapshot taken while that analysis was still running.
+                previous = self.previous
+                input_seen = self.last_seen if generation == self.generation else None
+                capture_session = (self.capture_state or {}).get('session')
             started = self.clock()
             try:
                 result = self.analyzer(goal, previous, image)
@@ -238,13 +248,15 @@ class RelayState:
                     image = None
                     self.discarded_analyses += 1
                     continue
+                now = self.clock()
                 if generation != self.generation:
                     anchors = result.get('visual_anchors') if isinstance(result, dict) else None
                     if not anchors_match(image, self.latest_image, anchors):
+                        self._remember_observed_step(result, now=now, started=started,
+                                                     input_seen=input_seen, capture_session=capture_session)
                         image = None
                         self.discarded_analyses += 1
                         continue
-                now = self.clock()
                 self.analysis_ms = min(120000, max(0, round((now - started) * 1000)))
                 # Continuous identical frames refresh source freshness, but never
                 # extend the eight-second budget of an individual model call.
@@ -280,6 +292,26 @@ class RelayState:
                     self.guide_goal = goal
                     self.pending = None
                 image = None
+
+    def _remember_observed_step(self, result, *, now, started, input_seen, capture_session):
+        # Called under the analysis lock after server-session/goal checks. Only
+        # explicit OCR fast paths may preserve navigation history from stale
+        # pixels; their targets, captions and visual anchors remain discarded.
+        if (self.source_suspended or capture_session is None
+                or capture_session != (self.capture_state or {}).get('session')
+                or input_seen is None or not 0 <= now - input_seen < self.ttl
+                or not 0 <= now - started < self.ttl or not isinstance(result, dict)):
+            return
+        step = result.get('observed_step')
+        expected_modes = {'point:profile_album': 'point', 'wait:photo': 'wait'}
+        if (not isinstance(step, str) or step not in expected_modes
+                or result.get('step') != step or result.get('mode') != expected_modes[step]):
+            return
+        if self.previous in ('confirm:profile_photo_preview', 'confirm:profile_save'):
+            return
+        if step == 'point:profile_album' and self.previous == 'wait:photo':
+            return
+        self.previous = step
 
     def current(self):
         with self.lock:

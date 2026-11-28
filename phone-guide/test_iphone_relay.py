@@ -23,6 +23,98 @@ def settled(state):
 
 
 class StateTests(unittest.TestCase):
+    def test_queued_editor_uses_observed_history_from_stale_ocr(self):
+        from unittest.mock import patch
+        import ios_guidance as ios
+        from test_ios_guidance import EDIT_PAGE_LABELS, PHOTO_MENU_LABELS, PHOTO_PICKER_LABELS
+        images = []
+        for color in ('red', 'blue'):
+            output = io.BytesIO(); Image.new('RGB', (64, 96), color).save(output, 'JPEG')
+            images.append(base64.b64encode(output.getvalue()).decode())
+        for labels, previous, observed in (
+                (PHOTO_MENU_LABELS, 'wait:profile_camera', 'point:profile_album'),
+                (PHOTO_PICKER_LABELS, 'point:profile_album', 'wait:photo')):
+            with self.subTest(observed=observed):
+                with patch.object(ios, 'recognize', return_value=labels), patch.object(ios, 'infer_raw') as model:
+                    first_result = ios.analyze_ios('프사', previous, images[0])
+                    model.assert_not_called()
+                self.assertEqual(first_result['observed_step'], observed)
+                started, release, editor_started, editor_release = (threading.Event() for _ in range(4))
+                editor_previous = []
+                def analyze(goal, history, image):
+                    if image == images[0]:
+                        started.set(); release.wait(2); return first_result
+                    editor_previous.append(history); editor_started.set(); editor_release.wait(2)
+                    with patch.object(ios, 'recognize', return_value=EDIT_PAGE_LABELS), patch.object(ios, 'infer_raw') as model:
+                        result = ios.analyze_ios(goal, history, image)
+                        model.assert_not_called()
+                        return result
+                now = [100.]
+                state = RelayState(analyze, clock=lambda: now[0])
+                state.movement_enabled = False; state.previous = previous
+                metadata = {'session': '11111111-1111-1111-1111-111111111111', 'sample_seq': 1, 'image_seq': 1}
+                try:
+                    state.submit(100000, '프사', images[0], captured_at=100000, capture_state=metadata)
+                    self.assertTrue(started.wait(1))
+                    now[0] = 101.
+                    state.submit(101000, '프사', images[1], captured_at=101000,
+                                 capture_state=dict(metadata, sample_seq=2, image_seq=2))
+                    release.set(); self.assertTrue(editor_started.wait(1))
+                    self.assertEqual(editor_previous, [observed])
+                    self.assertEqual(state.previous, observed)
+                    self.assertIsNone(state.preview()['candidate_box'])
+                    self.assertIsNone(state.preview()['caption'])
+                    self.assertEqual(state.discarded_analyses, 1)
+                finally:
+                    release.set(); editor_release.set(); settled(state)
+                self.assertEqual(state.previous, 'confirm:profile_save')
+                self.assertEqual(state.preview()['candidate_box'], EDIT_PAGE_LABELS[1][1])
+                self.assertIn('원하는 사진이면', state.preview()['caption'])
+
+    def test_stale_observed_history_cannot_cross_safety_boundaries(self):
+        for boundary in ('unmarked', 'ttl', 'photo', 'preview', 'save', 'pause', 'pause_resume', 'goal', 'stop', 'legacy'):
+            with self.subTest(boundary=boundary):
+                started, release, editor_started, editor_release = (threading.Event() for _ in range(4))
+                history = []
+                result = {'mode': 'point', 'step': 'point:profile_album',
+                          'observed_step': 'point:profile_album', 'box': [150, 655, 850, 690], 'text': 'stale menu'}
+                if boundary == 'unmarked': result.pop('observed_step')
+                def analyze(goal, previous, image):
+                    if image == b'menu':
+                        started.set(); release.wait(2); return result
+                    history.append(previous); editor_started.set(); editor_release.wait(2)
+                    return {'mode': 'wait', 'step': previous, 'text': 'current editor'}
+                now = [100.]
+                state = RelayState(analyze, clock=lambda: now[0])
+                previous = {'photo': 'wait:photo', 'preview': 'confirm:profile_photo_preview',
+                            'save': 'confirm:profile_save'}.get(boundary, 'wait:profile_camera')
+                state.previous = previous
+                metadata = None if boundary == 'legacy' else {
+                    'session': '11111111-1111-1111-1111-111111111111', 'sample_seq': 1, 'image_seq': 1}
+                try:
+                    state.submit(100000, '프사', b'menu', captured_at=100000, capture_state=metadata)
+                    self.assertTrue(started.wait(1))
+                    now[0] = 109. if boundary == 'ttl' else 101.
+                    state.submit(101000, '프사', b'editor', captured_at=101000, capture_state=metadata)
+                    if boundary in ('pause', 'pause_resume'):
+                        self.assertTrue(state.suspend_source(metadata['session']))
+                        if boundary == 'pause_resume':
+                            state.submit(102000, '프사', b'resumed editor', captured_at=102000,
+                                         capture_state=dict(metadata, session='22222222-2222-2222-2222-222222222222'))
+                    elif boundary == 'goal': state.set_goal('프사', allow_movement=False)
+                    elif boundary == 'stop': state.stop()
+                    release.set()
+                    if boundary not in ('pause', 'goal', 'stop'):
+                        self.assertTrue(editor_started.wait(1))
+                        self.assertEqual(history, [previous])
+                    else:
+                        settled(state)
+                        self.assertFalse(history)
+                    self.assertEqual(state.previous, '' if boundary in ('goal', 'stop') else previous)
+                    self.assertIsNone(state.preview()['candidate_box'])
+                finally:
+                    release.set(); editor_release.set(); settled(state)
+
     def test_modes_and_no_click(self):
         cases = [({'mode': 'point', 'box': [100, 200, 300, 400]}, 'move', [200, 300]),
                  ({'mode': 'wait', 'box': [0, 0, 100, 100]}, 'wait', None),

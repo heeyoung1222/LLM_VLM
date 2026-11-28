@@ -33,7 +33,7 @@ class IOSGuidanceTests(unittest.TestCase):
         self.assertEqual(returned['step'], 'confirm:profile_save')
         self.assertEqual(returned['mode'], 'point')
         self.assertEqual(returned['box'], labels[1][1])
-        self.assertIn('맞으면', returned['text'])
+        self.assertIn('원하는 사진이면', returned['text'])
 
     def test_observed_photo_menu_precedes_visible_edit_background(self):
         for previous in ('wait:profile_camera', 'point:profile_album', 'wait:photo'):
@@ -43,6 +43,7 @@ class IOSGuidanceTests(unittest.TestCase):
                 result = ios.analyze_ios('프사', previous, 'mock-image')
                 self.assertEqual(result['mode'], 'point')
                 self.assertEqual(result['step'], 'point:profile_album')
+                self.assertEqual(result['observed_step'], 'point:profile_album')
                 self.assertEqual(result['box'], PHOTO_MENU_LABELS[1][1])
                 self.assertNotIn('visual_anchors', result)
                 model.assert_not_called()
@@ -68,11 +69,12 @@ class IOSGuidanceTests(unittest.TestCase):
         returned = self.evaluate({}, EDIT_PAGE_LABELS, picker['step'])
         self.assertEqual(menu['step'], 'point:profile_album')
         self.assertEqual(picker['step'], 'wait:photo')
+        self.assertEqual(picker['observed_step'], 'wait:photo')
         self.assertNotIn('box', picker)
         self.assertEqual(returned['mode'], 'point')
         self.assertEqual(returned['box'], EDIT_PAGE_LABELS[1][1])
         self.assertEqual(returned['step'], 'confirm:profile_save')
-        self.assertIn('맞으면', returned['text'])
+        self.assertIn('원하는 사진이면', returned['text'])
         self.assertNotIn('카메라', returned['text'])
         self.assertNotIn('다르면', returned['text'])
         self.assertNotIn('저장됐', returned['text'])
@@ -86,8 +88,8 @@ class IOSGuidanceTests(unittest.TestCase):
         self.assertEqual(sparse['step'], 'point:profile_album')
         self.assertNotIn('box', sparse)
 
-    def test_identical_editor_without_observed_picker_only_requests_camera(self):
-        result = self.evaluate({}, EDIT_PAGE_LABELS, 'point:profile_album')
+    def test_identical_editor_without_observed_menu_only_requests_camera(self):
+        result = self.evaluate({}, EDIT_PAGE_LABELS, 'wait:profile_camera')
         self.assertEqual(result['mode'], 'wait')
         self.assertNotIn('box', result)
         self.assertIn('카메라 버튼', result['text'])
@@ -97,6 +99,46 @@ class IOSGuidanceTests(unittest.TestCase):
         sparse = self.evaluate({}, [], result['step'])
         self.assertEqual(sparse['step'], 'wait:profile_camera')
         self.assertNotIn('box', sparse)
+
+    def test_observed_menu_can_reach_conditional_save_when_picker_transition_was_missed(self):
+        menu = self.evaluate({}, PHOTO_MENU_LABELS, 'wait:profile_camera')
+        with patch.object(ios, 'recognize', return_value=EDIT_PAGE_LABELS), \
+                patch.object(ios, 'infer_raw') as model:
+            result = ios.analyze_ios('프사', menu['step'], 'mock-image')
+            self.assertEqual(result['mode'], 'point')
+            self.assertEqual(result['box'], EDIT_PAGE_LABELS[1][1])
+            self.assertEqual(result['step'], 'confirm:profile_save')
+            self.assertIn('원하는 사진이면', result['text'])
+            self.assertNotIn('카메라', result['text'])
+            self.assertNotIn('저장됐', result['text'])
+            model.assert_not_called()
+        diagnostics = ios.get_diagnostics()
+        self.assertEqual(diagnostics['previous_step'], 'point:profile_album')
+        self.assertEqual(diagnostics['result_step'], 'confirm:profile_save')
+
+    def test_step_diagnostics_never_expose_arbitrary_input_or_result(self):
+        with patch.object(ios, '_analyze_ios', return_value={
+                'mode': 'wait', 'step': 'PRIVATE_RESULT', 'text': 'private-caption'}):
+            ios.analyze_ios('프사', 'PRIVATE_PREVIOUS', 'mock-image')
+        diagnostics = ios.get_diagnostics()
+        self.assertEqual(diagnostics['previous_step'], 'other')
+        self.assertEqual(diagnostics['result_step'], 'other')
+        self.assertNotIn('PRIVATE', str(diagnostics))
+        self.assertNotIn('private-caption', str(diagnostics))
+
+    def test_only_explicit_unique_ocr_fastpaths_publish_observed_history(self):
+        duplicate_picker = PHOTO_PICKER_LABELS + [PHOTO_PICKER_LABELS[0]]
+        invalid_picker = [('사진 선택', None), PHOTO_PICKER_LABELS[1]]
+        for labels in (duplicate_picker, invalid_picker):
+            with self.subTest(labels=labels):
+                result = self.evaluate({}, labels, 'point:profile_album')
+                self.assertEqual(result['step'], 'wait:photo')
+                self.assertNotIn('observed_step', result)
+        inferred = self.evaluate({'mode': 'wait', 'choice': 'photo'})
+        self.assertEqual(inferred['step'], 'wait:photo')
+        self.assertNotIn('observed_step', inferred)
+        camera = self.evaluate({}, EDIT_PAGE_LABELS, 'wait:profile_camera')
+        self.assertNotIn('observed_step', camera)
 
     def test_save_review_never_reports_model_or_visual_completion(self):
         result = self.evaluate({'mode': 'done'}, [], 'confirm:profile_save')
