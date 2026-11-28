@@ -1,3 +1,8 @@
+## 2026-11-28 0.10 공유 불가 실기·0.11 수정 전달
+사용자0.10설치후주소빈칸disabled/공유설정사용불가화면보고. USB installationproxy읽기에서host0.10(10),실제ALTAppGroups/서명appgroup동일·GroupContainers존재확인(AppleID/token출력/저장안함). host무료그룹등록은성공했으나ext서명Info직접조회안됨. 임시PC서명cache없음. 원인완전확정아님/무료미지원단정금지.
+수정0.11: group/container는ownBundle.main,legacy주소만embeddedextension에서읽도록분리. isWritableFile추정거절제거/실제원자save+readback으로판정. UIgroup/container오류분리/정상container+설정오류때재저장허용. 하드코딩0.8표시를실제bundle버전으로수정. 독립QA승인,CI46104683437(3becb89)success(native9개포함). ZIP/버전/Info외바이트불변/외부다운로드검증. current011-private-path.txt/개인record에현재링크·A/B주소·해시. appgroup_device_verified/reconnect_device_verified는아직false.
+다음사용자는이번앱내부수정으로0.11업데이트필요(기존앱삭제금지/KeepExtensions). 앱연결설정문구부터확인. 이후실제주소save/확장ack/A→별도B영상수신검증이재설치없는성공조건. 어떤실패인지먼저식별하고추측재설치반복금지. 이번실행0%한도예외유효/다음재개8%복귀. 서버A8783·B8786/터널20241·20243/다운로드8784(26380)·20242유지,한도0시전부종료대상.
+
 ## 2026-11-28 0.10 재연결 패키지 검증 완료·사용자 설치 대기
 CI46103848304(aaf8e8c) success: host/ext컴파일·ad-hocAppGroup표식검증·native기존4+설정정책4·Swift계약통과. 개인configure0.10 ZIP/버전/host+ext MachO XML그룹및ADHOC플래그/프로파일·resource-seal부재/Info외바이트불변/외부다운로드바이트검증. current010-private-path.txt→개인live-run-state.json에download와A/B주소/해시. 현재device group/reconnect_verified=false이며실기성공아님.
 A 기존8783/backend48922/reloader+20241/tunnel7951 유지. 별도B 8786/backend12033/20243/tunnel93432 준비,같은DPAPIroles지만별도빈State(frame_id=-1)확인. 다운로드8784세션66084/20242터널5439(60분). 이포트들도한도중지시모두종료대상. start_iphone_relay.ps1에-Port추가,실제B기동검증. 주소/토큰repo기록없음.
