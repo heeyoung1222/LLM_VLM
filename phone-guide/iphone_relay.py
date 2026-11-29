@@ -265,6 +265,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8783)
+    parser.add_argument('--presentation-capture', action='store_true',
+                        help='Resume an explicitly enabled presentation-capture session')
     parser.add_argument('--reload-guidance', action='store_true',
                         help='Dev only: validate and reload changed guidance rules without resetting state')
     args = parser.parse_args()
@@ -272,6 +274,7 @@ def main():
     warmup_ocr()
     server = RelayServer((args.host, args.port), os.environ.get('IPHONE_SOURCE_TOKEN', ''),
                          os.environ.get('IPHONE_BRIDGE_TOKEN', ''))
+    server.state.presentation_capture = args.presentation_capture
     if args.reload_guidance:
         server.enable_guidance_reload()
     print('iPhone relay ready; waiting for phone screen sharing.', flush=True)

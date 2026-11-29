@@ -516,6 +516,8 @@ class RelayState:
         with self.lock:
             age = None if self.frame_id < 0 else min(86400000, max(0, round((self.clock() - self.last_seen) * 1000)))
             return {'active': self.active, 'movement_enabled': self.movement_enabled, 'goal': self.goal,
+                    'presentation_capture': self.presentation_capture,
+                    'presentation_mask_verified': self.presentation_clean_image is not None,
                     'frame_id': self.frame_id, 'analyzing': self.running,
                     'server_time': self.clock(), 'source_age_ms': age,
                     'transport_age_ms': None if self.transport_seen is None else max(0, round((self.clock() - self.transport_seen) * 1000)),

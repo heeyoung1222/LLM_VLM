@@ -1,4 +1,4 @@
-param([switch]$CheckOnly, [switch]$ReloadGuidance, [ValidateRange(1024,65535)][int]$Port = 8783)
+param([switch]$CheckOnly, [switch]$ReloadGuidance, [switch]$PresentationCapture, [ValidateRange(1024,65535)][int]$Port = 8783)
 $ErrorActionPreference = 'Stop'
 
 function Get-LocalModels {
@@ -86,6 +86,7 @@ try {
         Write-Host "Starting iPhone relay on 127.0.0.1:$Port. Role tokens are not printed."
         [string[]]$reloadOptions = @()
         if ($ReloadGuidance) { $reloadOptions += '--reload-guidance' }
+        if ($PresentationCapture) { $reloadOptions += '--presentation-capture' }
         & $pythonCommand.Source (Join-Path $PSScriptRoot 'iphone_relay.py') --host 127.0.0.1 --port $Port @reloadOptions
         if ($LASTEXITCODE -ne 0) { throw "Relay exited with status $LASTEXITCODE." }
     } finally {
