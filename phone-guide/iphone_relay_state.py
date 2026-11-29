@@ -28,6 +28,8 @@ class RelayState:
         self.pending = None
         self.active = True
         self.movement_enabled = True
+        self.presentation_capture = False
+        self.presentation_clean_image = None
         self.candidate_box = None
         self.visual_instruction = None
         self.goal = None
@@ -91,7 +93,7 @@ class RelayState:
         self.source_preview_last_reason = None
         self.source_preview_counts = dict.fromkeys((
             'stopped', 'paused', 'awaiting_image', 'transport_timeout',
-            'capture_timeout', 'pending', 'ready_no_target', 'ready_target'), 0)
+            'capture_timeout', 'pending', 'ready_no_target', 'ready_target', 'capture_mask_missing'), 0)
         self.source_preview_transitions = deque(maxlen=32)
         self.source_heartbeat_rejections = dict.fromkeys((
             'image_required', 'stale_frame', 'session_stopped'), 0)
@@ -144,6 +146,7 @@ class RelayState:
             self.pending = None
             self.candidate_box = self.visual_instruction = None
             self.latest_image = self.guide_image = self.guide_anchors = None
+            self.presentation_clean_image = None
             self.frame_ref = self.digest = None
             self.command = self._command('clear', None, '화면 공유가 중단됐어요.')
             return True
@@ -178,6 +181,23 @@ class RelayState:
             self.image_uploads += 1
             self.latest_image = image
             self.latest_goal = goal
+            if self.presentation_capture:
+                from pip_visual_mask import mask_guidance_window
+                try:
+                    clean, boxes = mask_guidance_window(image)
+                except Exception:
+                    clean, boxes = None, []
+                self.presentation_clean_image = clean if boxes else None
+                if not boxes:
+                    # Do this before either digest or anchor reuse. Invalidate
+                    # in-flight targets while preserving only observed history.
+                    self.generation += 1
+                    self.pending = None
+                    self.digest = digest
+                    self.candidate_box = self.visual_instruction = None
+                    self.guide_image = self.guide_anchors = self.guide_goal = None
+                    self.command = self._command('clear', None, '작은 창의 초록 테두리가 화면 안에 모두 보이도록 두세요.')
+                    return False
             if (goal == self.guide_goal and self.command['action'] in ('move', 'wait')
                     and anchors_match(self.guide_image, image, self.guide_anchors)):
                 self.digest = digest
@@ -271,12 +291,26 @@ class RelayState:
                 previous = self.previous
                 input_seen = self.last_seen if generation == self.generation else None
                 capture_session = (self.capture_state or {}).get('session')
+                presentation_capture = self.presentation_capture
             started = self.clock()
             try:
-                result = self.analyzer(goal, previous, image)
+                if presentation_capture:
+                    from pip_visual_mask import mask_guidance_window
+                    clean_image, excluded = mask_guidance_window(image)
+                    if excluded:
+                        result = self.analyzer(goal, previous, clean_image)
+                    else:
+                        result = {'mode': 'unclear', 'step': previous,
+                                  'text': '캡처 준비 중이에요. 작은 창의 초록 테두리가 화면 안에 모두 보이도록 두세요.'}
+                else:
+                    result = self.analyzer(goal, previous, image)
             except Exception:
                 result = {'mode': 'unclear', 'text': '화면 분석에 연결하지 못했어요.'}
             with self.lock:
+                if self.presentation_capture and self.presentation_clean_image is None:
+                    image = None
+                    self.discarded_analyses += 1
+                    continue
                 if session_generation != self.session_generation or not self.active or goal != self.latest_goal:
                     image = None
                     self.discarded_analyses += 1
@@ -376,13 +410,17 @@ class RelayState:
             self.bridge_diagnostic_at = self.clock()
             return True
 
-    def set_goal(self, goal, *, allow_movement=True):
+    def set_goal(self, goal, *, allow_movement=True, presentation_capture=False):
+        if type(presentation_capture) is not bool:
+            raise ValueError('invalid capture mode')
         if not isinstance(goal, str) or not 0 < len(goal.strip()) <= 200:
             raise ValueError('invalid goal')
         if not any(word in goal for word in ('프로필', '프사')):
             raise ValueError('unsupported goal')
         with self.lock:
             self.movement_enabled = allow_movement
+            self.presentation_capture = presentation_capture
+            self.presentation_clean_image = None
             self.candidate_box = None
             self.visual_instruction = None
             self.goal = '카카오톡 프로필 사진 바꾸기'
@@ -402,6 +440,8 @@ class RelayState:
 
     def stop(self):
         with self.lock:
+            self.presentation_capture = False
+            self.presentation_clean_image = None
             self.active = False
             self.candidate_box = None
             self.visual_instruction = None
@@ -432,6 +472,10 @@ class RelayState:
             static_valid = self.latest_image is not None and self._static_valid()
             guidance_valid = (fresh and not pending_pixels) or static_valid
             display_valid = fresh or static_valid
+            capture_mask_missing = (self.presentation_capture and self.latest_image is not None
+                                    and self.presentation_clean_image is None)
+            if capture_mask_missing:
+                fresh = guidance_valid = display_valid = False
             caption = self.visual_instruction if guidance_valid else None
             if fresh and pending_pixels:
                 caption = '새 화면을 받고 있어요. 안내 위치는 확인 중입니다.'
@@ -444,6 +488,8 @@ class RelayState:
                 reason = 'awaiting_image'
             elif not source_live:
                 reason = 'transport_timeout'
+            elif capture_mask_missing:
+                reason = 'capture_mask_missing'
             elif not display_valid:
                 reason = 'capture_timeout'
             elif pending_pixels:
@@ -457,7 +503,8 @@ class RelayState:
             return {'active': self.active, 'movement_enabled': self.movement_enabled,
                     'frame_id': self.frame_id, 'capture_age_ms': age,
                     'transport_age_ms': transport_age, 'reason': reason,
-                    'fresh': fresh, 'image': self.latest_image if self.active else None,
+                    'fresh': fresh, 'image': (self.presentation_clean_image if self.presentation_capture
+                                            else self.latest_image) if self.active else None,
                     'display_valid': display_valid,
                     'pending_pixels': pending_pixels, 'guidance_valid': guidance_valid,
                     'source_state': 'fresh' if fresh else 'unchanged' if display_valid else 'stale',

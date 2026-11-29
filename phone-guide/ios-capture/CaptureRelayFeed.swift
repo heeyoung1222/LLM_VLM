@@ -74,6 +74,7 @@ private struct CaptureRelayPreview {
             return
         }
         let configured = CaptureRelayConnection(base: settings.baseURL, token: credential)
+        let presentationCapture = controller.presentationCaptureEnabled
         connection = configured
         task = Task { [weak self, weak controller] in
             guard let self, let controller else { return }
@@ -83,11 +84,15 @@ private struct CaptureRelayPreview {
             if let pendingStop { await pendingStop.value }
             guard self.isCurrent(generation) else { return }
             do {
-                let data = try await self.request("source-session", using: configured, body: Data("{}".utf8))
+                let body = try JSONSerialization.data(withJSONObject: ["presentation_capture": presentationCapture])
+                let data = try await self.request("source-session", using: configured, body: body)
                 guard self.isCurrent(generation) else { return }
                 let value = try Self.object(data)
                 guard Self.boolean(value["accepted"]) == true,
                       Self.boolean(value["movement_enabled"]) == false else { throw CaptureRelayFailure.schema }
+                if presentationCapture && Self.boolean(value["presentation_capture"]) != true {
+                    throw CaptureRelayFailure.schema
+                }
                 self.record("session_started", run: run, generation: generation)
             } catch {
                 guard self.isCurrent(generation) else { return }

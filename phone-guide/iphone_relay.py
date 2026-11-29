@@ -202,8 +202,11 @@ class RelayHandler(BaseHTTPRequestHandler):
                     raise ValueError('invalid session')
                 return self.respond(200, {'accepted': self.server.state.suspend_source(session)})
             if self.path == '/source-session':
-                self.server.state.set_goal('카카오톡 프로필 사진 바꾸기', allow_movement=False)
-                return self.respond(200, {'accepted': True, 'movement_enabled': False})
+                capture = data.get('presentation_capture', False)
+                self.server.state.set_goal('카카오톡 프로필 사진 바꾸기', allow_movement=False,
+                                           presentation_capture=capture)
+                return self.respond(200, {'accepted': True, 'movement_enabled': False,
+                                         'presentation_capture': capture})
             if self.path == '/bridge-status':
                 ok = self.server.state.record_bridge_status(data)
                 return self.respond(200 if ok else 409, {'accepted': ok})

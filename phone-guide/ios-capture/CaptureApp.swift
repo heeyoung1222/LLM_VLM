@@ -14,13 +14,21 @@ import ReplayKit
                 VStack(spacing: 18) {
                     if !diagnostic {
                         Text("화면 도우미").font(.largeTitle.bold())
+                        Toggle("발표용 캡처 모드", isOn: Binding(
+                            get: { pip.presentationCaptureEnabled },
+                            set: { pip.setPresentationCapture($0) }))
+                            .disabled(pip.liveSessionRunning || pip.isActive)
+                        if pip.presentationCaptureEnabled {
+                            Text("작은 창까지 캡처합니다. 작은 창의 초록 테두리가 화면 안에 모두 보이도록 두세요. 촬영 후 안내를 종료하고 이 모드를 꺼주세요.")
+                                .font(.footnote)
+                        }
                         PiPSource(controller: pip).aspectRatio(4.0/3, contentMode: .fit)
                             .frame(height: 210).background(Color.black)
                         Button("1. 안내 시작") {
                             pip.beginLiveGuidance()
                             relay.start(controller: pip)
                             pip.startPiP()
-                        }.font(.title2).disabled(pip.isActive)
+                        }.font(.title2).disabled(pip.liveSessionRunning || pip.isActive)
                         Text("2. 화면 방송을 시작하세요.")
                         BroadcastPicker().frame(width: 80, height: 80)
                         Text("3. 카카오톡에서 내 프로필을 여세요. 작은 창은 아래쪽에 두세요.")
@@ -28,7 +36,7 @@ import ReplayKit
                         Text(relay.status).font(.footnote)
                         Button("안내 종료") { relay.stop(); pip.endLiveGuidance() }
                         Text("화면 방송은 iPhone에서 별도로 종료하세요.").font(.footnote)
-                        RelaySettingsPanel(guidanceActive: pip.isActive)
+                        RelaySettingsPanel(guidanceActive: pip.liveSessionRunning || pip.isActive)
                     } else {
                     Text("화면 표시 확인").font(.largeTitle.bold())
                     Text("네트워크 없이 표시만 확인합니다.")
@@ -74,12 +82,12 @@ import ReplayKit
                         pip.endLiveGuidance()
                         diagnostic.toggle()
                         if diagnostic { pip.prepareDisplayTest() }
-                        else { pip.beginLiveGuidance() }
+                        else { pip.showStatus(text: "화면 방송과 연결을 기다리고 있어요.") }
                     }.disabled(pip.isActive)
                     Text("\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · 작은 창 안의 확대 안내 · 자동으로 누르지 않습니다.")
                         .font(.footnote).foregroundColor(.secondary)
                 }.padding(24)
-            }.onAppear { if diagnostic { pip.prepareDisplayTest() } else { pip.beginLiveGuidance() } }
+            }.onAppear { if diagnostic { pip.prepareDisplayTest() } }
              .onChange(of: pip.isActive) { active in
                  if !active && !diagnostic { relay.stop(); pip.endLiveGuidance() }
              }

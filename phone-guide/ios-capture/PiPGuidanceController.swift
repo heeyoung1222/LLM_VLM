@@ -33,6 +33,8 @@ import OSLog
     private var inputFrameID: Int64?
     @Published private(set) var profile: GuidanceBufferProfile = .sharedARGB
     @Published private(set) var protectionEnabled = true
+    @Published private(set) var presentationCaptureEnabled = false
+    @Published private(set) var liveSessionRunning = false
     @Published private(set) var diagnosticSummary = "아직 시험하지 않았습니다."
     @Published private(set) var referenceCard: UIImage?
     var sourceView: UIView { bufferView }
@@ -100,7 +102,7 @@ import OSLog
     }
 
     func prepareDisplayTest() {
-        guard !isActive, !wantsStart else { return }
+        guard !isActive, !wantsStart, !liveSessionRunning else { return }
         testing = true; testFrame = 0
         longestGap = 0; lastEnqueueUptime = nil
         diagnosticSession = UUID().uuidString
@@ -111,12 +113,14 @@ import OSLog
 
     func beginLiveGuidance() {
         guard !isActive, !wantsStart else { return }
+        liveSessionRunning = true
         testing = false; testFrame = 0; inputFrameID = nil
         referenceCard = nil; lastRenderedImage = nil
         recordLayerFailure()
         bufferView.videoLayer.flushAndRemoveImage()
-        profile = .sharedARGB; protectionEnabled = true
-        bufferView.videoLayer.preventsCapture = true
+        profile = .sharedARGB
+        protectionEnabled = !presentationCaptureEnabled
+        bufferView.videoLayer.preventsCapture = protectionEnabled
         diagnosticSession = UUID().uuidString
         record("live_started")
         showStatus(text: "화면 방송과 연결을 기다리고 있어요.")
@@ -124,6 +128,7 @@ import OSLog
     }
 
     func endLiveGuidance() {
+        liveSessionRunning = false
         testing = false; inputFrameID = nil; referenceCard = nil
         lastRenderedImage = nil
         showStatus(text: "안내를 종료했어요.")
@@ -142,7 +147,7 @@ import OSLog
     }
 
     func setProtection(_ enabled: Bool) {
-        guard !isActive, !wantsStart else { return }
+        guard !isActive, !wantsStart, !liveSessionRunning else { return }
         recordLayerFailure()
         bufferView.videoLayer.flushAndRemoveImage()
         testFrame = 0; lastRenderedImage = nil; longestGap = 0; lastEnqueueUptime = nil
@@ -151,6 +156,13 @@ import OSLog
         bufferView.videoLayer.preventsCapture = enabled
         record("protection_changed")
         showDisplayTest()
+    }
+
+    func setPresentationCapture(_ enabled: Bool) {
+        guard !isActive, !wantsStart, !liveSessionRunning else { return }
+        presentationCaptureEnabled = enabled
+        protectionEnabled = !enabled
+        bufferView.videoLayer.preventsCapture = protectionEnabled
     }
 
     func sceneChanged(_ state: String) {

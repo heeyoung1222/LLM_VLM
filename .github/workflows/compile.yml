@@ -1,7 +1,13 @@
 # Copy deliberately into a dedicated GitHub repository's .github/workflows/.
 # This checks compilation only. No real relay tokens belong in this workflow.
 name: Compile iPhone prototypes
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/iphone-prototypes]
+    paths:
+      - 'phone-guide/ios-capture/**'
+      - '.github/workflows/compile.yml'
 permissions:
   contents: read
 jobs:
