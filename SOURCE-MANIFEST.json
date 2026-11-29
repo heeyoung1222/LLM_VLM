@@ -87,7 +87,7 @@
   "phone-guide/test_iphone_relay.py": "354a05252e12dfa6c41e028f485fce415a92f6234eb96bb42f041fde7341e321",
   "phone-guide/test_numbered_guidance.py": "1bda31cf76f77fb11485dcdf622912c8d0381684a6eaa4831ef9ad2243887076",
   "phone-guide/test_pip_visual_mask.py": "5703dc17c816b046f9754d80437151895ba43e44778f914af99fe52f3f64fe8a",
-  "phone-guide/test_presentation_capture.py": "41a0d30f406debdb760428325ce3f3aaa91d86cee288e661f855b3bd23d75ae5",
+  "phone-guide/test_presentation_capture.py": "a6ff34f0ccd33d18407e4a356a0a9be21ec27d65d8f0aa1a60d2f2373491a522",
   "phone-guide/test_visual_anchors.py": "bd9ce8fc28e905bc5711deabcefa2ccf7ad606aaab4fff12de900dac0e11df80",
   "phone-guide/visual_anchors.py": "a9f0d45331a2b205653fd1c69bb6446cc971a627cddb5040ac9109228f5c785e"
 }

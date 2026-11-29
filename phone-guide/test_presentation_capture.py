@@ -2,6 +2,7 @@
 import base64
 import io
 import unittest
+import threading
 from unittest.mock import patch
 from PIL import Image, ImageDraw
 from iphone_relay_state import RelayState
@@ -59,6 +60,23 @@ class PresentationCaptureStateTests(unittest.TestCase):
         state.set_goal('프사', allow_movement=False)
         state.submit(1, '프사', screen(False)); settled(state)
         self.assertEqual(len(seen), 1)
+
+    def test_inflight_result_cannot_restore_target_after_marker_disappears(self):
+        entered, release = threading.Event(), threading.Event()
+        def analyze(*args):
+            entered.set()
+            if not release.wait(2): raise AssertionError('test release timed out')
+            return {'mode':'point','text':'obsolete','box':[570,70,795,115],'step':'obsolete'}
+        state = RelayState(analyze)
+        state.set_goal('프사', allow_movement=False, presentation_capture=True)
+        state.previous = 'wait:photo'
+        state.submit(1, '프사', screen(True))
+        self.assertTrue(entered.wait(2))
+        state.submit(2, '프사', screen(False))
+        release.set(); settled(state)
+        self.assertIsNone(state.candidate_box)
+        self.assertIsNone(state.visual_instruction)
+        self.assertEqual(state.previous, 'wait:photo')
 
 
 class PresentationCaptureHTTPTests(unittest.TestCase):
