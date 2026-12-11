@@ -1,35 +1,41 @@
-# 지금 뭐 눌러?
+# 지금 뭐 눌러? — 휴대폰 화면 기반 음성 안내
 
-멀리 사는 부모님의 실제 휴대폰 화면을 읽고 누를 위치와 한국어 음성으로 안내하는 개발 시제품입니다.
+사용자의 실제 iPhone 화면을 읽고, 다음에 누를 위치와 한국어 음성 안내를 제공하는 개발 시제품입니다.
 
-- iPhone 16: ReplayKit 화면 입력
-- 보조 iPhone 13: 음성 요청·안내, Bluetooth 시스템 포인터 이동
-- PC: 로컬 OCR/VLM과 인증 중계
+[자료 안내](docs/guide/README.md) · [기존 상세 문서와 개발 이력](docs/guide/history.md)
 
-현재는 소스 단계이며 자동 안내의 실제 기기 검증은 완료하지 않았습니다. 기존 BT Remote의 수동 포인터 연결 성공과 구분합니다.
+## 프로젝트 요약
 
-## 빌드
+| 항목 | 내용 |
+|---|---|
+| 입력 기기 | iPhone 16의 ReplayKit 화면 |
+| 안내 기기 | iPhone 13의 음성·Bluetooth 포인터 |
+| 처리 | PC의 OCR/VLM과 인증 중계 |
+| 진행 상태 | 컴파일·화면 수신·포인터 확인 이력은 있으나 전체 자동 안내와 최신 재연결 검증은 미완료 |
 
-Actions의 Compile iPhone prototypes를 수동 실행합니다. 비공개 저장소는 무료 잔여 한도와 초과 과금 차단을 확인한 후에만 실행하세요. 자동 push 실행은 설정하지 않았습니다.
+## 시스템 구성
 
-빌드 성공 시 unsigned IPA 두 개가 제공됩니다. 서명·설치·실기 시험은 별도입니다. 캡처 IPA는 비활성 설정으로 빌드하며 개인 토큰은 PC에서 configure_capture_ipa.py로 넣습니다. Apple 계정은 코드나 Actions에 입력하지 않습니다.
+iPhone 16 화면 수신 → PC의 화면 인식·안내 판단 → iPhone 13의 음성·포인터 안내 순서로 동작합니다. 실제 사용자 화면에서 관측한 현재 단계에 맞는 행동을 안내하는 것이 목표입니다.
 
-절차와 미해결 항목은 [인계 문서](phone-guide/IOS_HANDOFF.md), 라이선스는 [보조폰 문서](phone-guide/ios-bridge/README.md)를 확인하세요.
+## 현재 증거를 읽는 방법
 
-## Windows 검사
+README의 날짜별 개발 기록은 문서 폴더의 이전 README에 보존했습니다. 최신 상태는 IOS_HANDOFF.md의 위쪽 기록을 먼저 확인합니다. 이 문서에는 0.10 연결 문제와 0.11 수정 전달, 실제 기기 확인 대기가 기록되어 있습니다.
 
-Python에 Pillow, rapidocr, onnxruntime을 설치한 뒤 phone-guide 폴더에서 python -m unittest test_iphone_relay.py test_ios_guidance.py test_configure_capture_ipa.py test_guide_contract.py 를 실행합니다. 모의·계약 테스트는 실제 iPhone 또는 VLM 정확도 검증과 다릅니다.
+빌드 통과, 서버 프레임 수신, 포인터 이동, 사용자가 보는 안내 성공은 각각 다른 검증입니다. 현재 자료만으로 전체 기능 완료를 주장하지 않습니다.
 
-## 확인한 빌드 결과
+## 실행과 검증
 
-2026-11-21 GitHub Actions [첫 실행](https://github.com/heeyoung1222/LLM_VLM/actions/runs/44915547705)에서 두 iOS 앱 컴파일, Swift 계약 검사, unsigned IPA 생성이 통과했습니다. 방송 extension 포함도 확인했습니다. 무료 서명·설치·실제 카카오톡 자동 안내는 아직 검증하지 않았습니다.
+Actions의 Compile iPhone prototypes는 수동 실행입니다. 실제 실행 전에 계정의 실행 한도와 비용 설정을 확인합니다. unsigned IPA 생성 이후의 서명·설치·기기 검증은 별도 절차입니다.
 
-이 계정의 무료 잔여 계산량과 Actions 초과 지출 $0 차단을 화면에서 확인한 후 실행했습니다. 설정은 변경하지 않았습니다.
+Windows에서 필요한 라이브러리와 테스트 명령, 앱 설정 방법은 인계 문서 및 원래 README에 보존했습니다. 토큰과 개인 IPA, 사용자 화면은 문서에 첨부하지 않습니다.
 
-## 2026-11-23 설치 전 준비
+## 자료와 코드
 
-AltServer 사용자 폴더 설치, 공식 Apple 설치 파일 서명·해시, unsigned IPA 패키지를 확인했습니다. 서버의 첫 OCR 초기화 지연을 수정했고 실제 HTTP/외부 HTTPS의 합성 안내·대기·중지 검증과 회귀46건이 통과했습니다. 실제 아이폰·무료 서명 성공과는 구분합니다. [개발팀 선행 결과](phone-guide/INSTALL_PREPARATION.md)를 참고하세요. 개인 토큰·설정한 IPA·설치 파일은 이 저장소에 넣지 않았습니다.
-
-## 2026-11-24 실기 중 수정
-
-사용자가 두 iPhone의 실제 앱 설치, ReplayKit 화면 수신, Bridge 방향키에 따른 포인터 이동을 확인했습니다. 전체 AI 안내는 아직 통과하지 않았습니다. 한글 등록 이름 오류3009는 unsigned IPA의 앱/확장 표시 이름을 ASCII로 바꾸어 설치 성공을 확인했습니다. 화면 공유 버튼 대비/크기 수정은 소스에만 반영했으며 현재 설치본에는 반영하지 않았습니다. 화면의 작은 변화로 분석이 계속 폐기되는 문제는 실제 OCR 근거 두 영역을 현재 프레임에서 재검증하여 완화하고, 영역 변화/목표 변경/종료 시 취소합니다. 관련 검사54건 통과, 실제 카카오톡 자동 이동은 재검증 대기입니다. 이미지를 파일로 저장하지 않으며 비교에 필요한 최신/근거 이미지만 메모리에서 유지합니다. 완료 후 설정 복원은 RESTORE_AFTER_PROJECT.md를 따릅니다.
+| 바로가기 | 용도 |
+|---|---|
+| [phone-guide/IOS_HANDOFF.md](<phone-guide/IOS_HANDOFF.md>) | 최신 검증 상태와 다음 작업 |
+| [phone-guide/ios-capture/README.md](<phone-guide/ios-capture/README.md>) | 화면 캡처 앱 |
+| [phone-guide/ios-bridge/README.md](<phone-guide/ios-bridge/README.md>) | 음성·포인터 보조 앱과 라이선스 |
+| [phone-guide/INSTALL_PREPARATION.md](<phone-guide/INSTALL_PREPARATION.md>) | 설치 준비와 검사 |
+| [phone-guide/RESTORE_AFTER_PROJECT.md](<phone-guide/RESTORE_AFTER_PROJECT.md>) | 설정 복원 |
+| [.github/workflows/compile.yml](<.github/workflows/compile.yml>) | 수동 빌드 워크플로 |
