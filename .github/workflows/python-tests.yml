@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/iphone-prototypes]
-    paths: ['phone-guide/**/*.py', 'requirements.txt', '.github/workflows/python-tests.yml']
+    paths: ['phone-guide/**/*.py', 'scripts/**/*.py', 'requirements.txt', '.github/workflows/python-tests.yml']
   pull_request:
-    paths: ['phone-guide/**/*.py', 'requirements.txt', '.github/workflows/python-tests.yml']
+    paths: ['phone-guide/**/*.py', 'scripts/**/*.py', 'requirements.txt', '.github/workflows/python-tests.yml']
 permissions:
   contents: read
 jobs:
@@ -20,3 +20,4 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s phone-guide -p "test_*.py"
+      - run: python scripts/test_evaluation.py

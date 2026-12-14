@@ -1,0 +1,68 @@
+{
+  "kind": "developer-authored synthetic regression fixtures; NOT real iPhone screenshots or independent evaluation",
+  "cases": [
+    {
+      "id": "profile-edit",
+      "image": "profile-edit.jpg",
+      "goal": "카카오톡 프로필 사진 변경",
+      "previous": "",
+      "expected": {
+        "mode": "point",
+        "step": "point:프로필 편집",
+        "target_region": [
+          40,
+          200,
+          960,
+          295
+        ]
+      }
+    },
+    {
+      "id": "choose-photo",
+      "image": "choose-photo.jpg",
+      "goal": "카카오톡 프로필 사진 변경",
+      "previous": "",
+      "expected": {
+        "mode": "wait",
+        "step": "wait:photo"
+      }
+    },
+    {
+      "id": "duplicate",
+      "image": "duplicate.jpg",
+      "goal": "카카오톡 프로필 사진 변경",
+      "previous": "",
+      "expected": {
+        "mode": "unclear"
+      }
+    },
+    {
+      "id": "blur",
+      "image": "blur.jpg",
+      "goal": "카카오톡 프로필 사진 변경",
+      "previous": "",
+      "expected": {
+        "mode": "unclear"
+      }
+    },
+    {
+      "id": "crop",
+      "image": "crop.jpg",
+      "goal": "카카오톡 프로필 사진 변경",
+      "previous": "",
+      "expected": {
+        "mode": "unclear"
+      }
+    },
+    {
+      "id": "wait-no-exit",
+      "image": "wait-no-exit.jpg",
+      "goal": "카카오톡 프로필 사진 변경",
+      "previous": "wait:photo",
+      "expected": {
+        "mode": "wait",
+        "step": "wait:photo"
+      }
+    }
+  ]
+}

@@ -58,3 +58,8 @@ python -m unittest discover -s phone-guide -p "test_*.py"
 ## 후속 검증과 재현 정보
 
 미측정 지표를 어떤 조건에서 측정하고, 실패 원인별로 어떻게 개선할지는 [성능·재연결 검증 계획](VALIDATION_PLAN.md)에 정의했습니다. [환경 기록](REPRODUCIBILITY.md)은 현재 PC 관찰값이며 과거 실기 조건과 구분합니다. [VLM 도입 근거](VLM_RATIONALE.md)는 필요성 가설과 미검증 기여도를 구분합니다.
+
+
+## 추가 자동 보강
+
+[평가 도구 및 합성 점검](../evaluation/README.md)을 추가했습니다. 평가 도구 검사 4건과 OCR·규칙 합성 점검 6건이 기대 결과에 일치했습니다. 판단 보류 정답을 포함하며 실제 기기 성공률이나 VLM 효과의 근거가 아닙니다. B/C 모델 비교와 실제 기기 추가 측정은 미실행입니다.

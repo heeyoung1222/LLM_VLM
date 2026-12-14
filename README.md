@@ -77,6 +77,8 @@ OCR은 글자·위치를 추출하지만 그 문구가 현재 목표에서 어�
 - [성능 비교·지연·재연결의 구체적 검증 계획](docs/VALIDATION_PLAN.md)
 - [확인된 iPhone 실기·현재 환경과 미기록 버전](docs/REPRODUCIBILITY.md)
 
+[추가 평가 도구·합성 점검 결과](evaluation/README.md) · [사용자 실기 확인 순서](docs/DEVICE_CHECKLIST.md)
+
 ## 빠른 시작
 
 ```powershell
