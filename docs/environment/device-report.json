@@ -1,0 +1,9 @@
+{
+  "reported_on": "2026-12-14",
+  "source": "User confirmed the KakaoTalk app version information",
+  "device": "iPhone 16",
+  "current_kakaotalk_version": "26.10.3",
+  "ios_version": null,
+  "same_version_during_previous_tests": null,
+  "note": "App version, not iOS version; does not retroactively identify earlier test versions"
+}
