@@ -3,21 +3,25 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/iphone-prototypes]
-    paths: ['phone-guide/**/*.py', 'scripts/**/*.py', 'requirements.txt', '.github/workflows/python-tests.yml']
+    paths: ['LLMfinal/phone-guide/**/*.py', 'LLMfinal/scripts/**/*.py', 'LLMfinal/requirements.txt', '.github/workflows/python-tests.yml']
   pull_request:
-    paths: ['phone-guide/**/*.py', 'scripts/**/*.py', 'requirements.txt', '.github/workflows/python-tests.yml']
+    paths: ['LLMfinal/phone-guide/**/*.py', 'LLMfinal/scripts/**/*.py', 'LLMfinal/requirements.txt', '.github/workflows/python-tests.yml']
 permissions:
   contents: read
 jobs:
   test:
     runs-on: windows-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: LLMfinal
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: pip
+          cache-dependency-path: LLMfinal/requirements.txt
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s phone-guide -p "test_*.py"
-      - run: python scripts/test_evaluation.py
+      - run: python scripts/reproduce.py
+      - run: python scripts/test_reproduce.py

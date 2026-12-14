@@ -14,7 +14,7 @@
 
 ```powershell
 git clone https://github.com/heeyoung1222/LLM_VLM.git
-cd LLM_VLM
+cd LLM_VLM/LLMfinal
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt

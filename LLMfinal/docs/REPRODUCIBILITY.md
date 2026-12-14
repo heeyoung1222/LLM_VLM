@@ -63,10 +63,10 @@ ae1e257587aba65399b17e22000128fae7d5e9ae02ecc300cb9106c461eaf494
 ## 기록 재생성
 
 ```powershell
-python scripts/collect_environment.py --recorded-on 2026-12-14 --output docs/environment/current.json
+python scripts/collect_environment.py --recorded-on YYYY-MM-DD --output runs/new-environment.json
 ```
 
-새 날짜에는 `--recorded-on`을 실제 관찰일로 바꿉니다. Ollama CLI가 PATH나 기본 설치 위치에 없으면 `--ollama-bin`으로 실행 파일을 지정할 수 있으며 지정 경로는 출력 파일에 남기지 않습니다. 이 도구는 PC 사양·직접 의존성·현재 로컬 모델 식별 정보만 수집합니다. 기기 식별자·사용자명·개인 경로·IP·토큰·화면은 출력하지 않으며 기기 앱 버전 수집 기능은 없습니다. Ollama 서버도 시작하지 않습니다.
+`YYYY-MM-DD`에는 실제 관찰일을 입력하며 기존 환경 기록을 덮어쓰지 않습니다. Ollama CLI가 PATH나 기본 설치 위치에 없으면 `--ollama-bin`으로 실행 파일을 지정할 수 있으며 지정 경로는 출력 파일에 남기지 않습니다. 이 도구는 PC 사양·직접 의존성·현재 로컬 모델 식별 정보만 수집합니다. 기기 식별자·사용자명·개인 경로·IP·토큰·화면은 출력하지 않으며 기기 앱 버전 수집 기능은 없습니다. Ollama 서버도 시작하지 않습니다.
 
 재현 실험 결과에는 소스 commit, 환경 JSON, 기기·앱 버전, 평가 조건, 샘플 수를 함께 남기는 것을 원칙으로 합니다.
 

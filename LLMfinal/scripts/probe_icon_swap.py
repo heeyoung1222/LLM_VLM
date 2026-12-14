@@ -24,11 +24,13 @@ def eligibility(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--phase', choices=('1', '2'), default='1')
+    parser.add_argument("--output", type=Path, required=True, help="New result path; prior results are never overwritten")
     args = parser.parse_args()
     phase = int(args.phase)
-    output = DIRECTORY / f'results-phase-{phase}.json'
+    output = args.output.resolve()
     if output.exists():
         raise SystemExit('Refusing to overwrite or rerun a completed/partial phase')
+    output.parent.mkdir(parents=True, exist_ok=True)
     if phase == 2:
         prior = json.loads((DIRECTORY / 'results-phase-1.json').read_text(encoding='utf-8'))
         if prior.get('status') != 'completed' or not eligibility(prior['rows']):
@@ -37,7 +39,7 @@ def main():
     protocol = json.loads(protocol_bytes)
     with urlopen('http://127.0.0.1:11434/api/tags', timeout=3) as response:
         selected = next(row for row in json.load(response)['models'] if row.get('name') == 'qwen3.5:2b')
-    report = {'recorded_on': '2026-12-14', 'phase': phase, 'status': 'running',
+    report = {'recorded_on': __import__('datetime').date.today().isoformat(), 'phase': phase, 'status': 'running',
               'model': 'qwen3.5:2b', 'model_digest': selected.get('digest'),
               'protocol_sha256': hashlib.sha256(protocol_bytes).hexdigest(),
               'system_prompt': SYSTEM, 'user_prompt': USER, 'timeout_seconds': 120,

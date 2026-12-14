@@ -11,10 +11,11 @@ def main():
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
+    prefix = subprocess.check_output(['git', 'rev-parse', '--show-prefix'], cwd=root).decode().strip()
     names = subprocess.check_output(
         ['git', 'ls-files', '-z'], cwd=root).decode('utf-8').split('\0')
     result = {
-        name: hashlib.sha256(subprocess.check_output(['git', 'show', ':' + name], cwd=root)).hexdigest()
+        name: hashlib.sha256(subprocess.check_output(['git', 'show', ':' + prefix + name], cwd=root)).hexdigest()
         for name in sorted(set(names))
         if name and name != 'SOURCE-MANIFEST.json' and (root / name).is_file()
     }

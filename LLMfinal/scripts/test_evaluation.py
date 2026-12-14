@@ -2,7 +2,7 @@ import sys,unittest,json
 from pathlib import Path
 from urllib.request import Request
 from unittest.mock import patch
-sys.path.insert(0,str(Path('scripts').resolve()))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 import evaluate_ios as e
 class EvaluationTests(unittest.TestCase):
  def test_wait_is_correct_not_unclear(self):

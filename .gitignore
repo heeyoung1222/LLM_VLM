@@ -24,3 +24,6 @@ GeneratedCapture-Info.plist
 *-configured.ipa
 *-secrets.json
 .DS_Store
+
+# Locally regenerated reports (preserved reference results remain tracked)
+LLMfinal/runs/

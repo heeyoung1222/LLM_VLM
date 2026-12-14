@@ -1,6 +1,7 @@
 """Four predeclared component calls, not an app-performance evaluation."""
 import base64
 import hashlib
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -14,15 +15,19 @@ import model_guidance as model
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True, help="New result path; prior results are never overwritten")
+    args = parser.parse_args()
     directory = ROOT / 'evaluation/visual-context-probe'
-    output = directory / 'results.json'
+    output = args.output.resolve()
     if output.exists():
         raise SystemExit('Preserve prior results; refusing to rerun or overwrite')
+    output.parent.mkdir(parents=True, exist_ok=True)
     design = json.loads((directory / 'design.json').read_text(encoding='utf-8'))
     with urlopen('http://127.0.0.1:11434/api/tags', timeout=3) as response:
         tags = json.load(response)['models']
     chosen = next(row for row in tags if row.get('name') == 'qwen3.5:2b')
-    report = {'recorded_on': '2026-12-14', 'status': 'running',
+    report = {'recorded_on': __import__('datetime').date.today().isoformat(), 'status': 'running',
               'design_sha256': hashlib.sha256((directory / 'design.json').read_bytes()).hexdigest(),
               'model_digest': chosen.get('digest'), 'model': 'qwen3.5:2b',
               'model_adapter_sha256': hashlib.sha256((ROOT / 'phone-guide/model_guidance.py').read_bytes()).hexdigest(),

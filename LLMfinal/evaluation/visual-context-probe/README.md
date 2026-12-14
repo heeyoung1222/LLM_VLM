@@ -43,4 +43,4 @@
 - 조건 순서: 이미지 사진 → 텍스트 사진 → 텍스트 잠금 → 이미지 잠금, OCR은 고정 입력이며 실제 OCR 정확도 비교가 아님
 - 모델 예열·백그라운드 부하가 완전히 통제되지 않아 시간 우열을 일반화하지 않음
 
-실행 명령은 `python scripts/probe_visual_context.py`입니다. 원시 결과가 이미 있으면 덮어쓰거나 자동 재실행하지 않습니다. 새 실험은 별도 설계·출력 경로로 구분해야 합니다.
+실행 명령은 `python scripts/probe_visual_context.py --output runs/new-visual-context.json`입니다. 원시 결과가 이미 있으면 덮어쓰거나 자동 재실행하지 않습니다. 새 실험은 별도 설계·출력 경로로 구분해야 합니다.

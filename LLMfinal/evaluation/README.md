@@ -64,3 +64,17 @@ python scripts/evaluate_ios.py --dataset evaluation/synthetic/cases.json --condi
 ## 직접 확인할 실제 기기 항목
 
 [사용자 실기 절차](../docs/DEVICE_CHECKLIST.md)를 따릅니다. [빈 기록 양식](templates/device-trials.csv)은 결과가 아닌 템플릿입니다. 개인 사진·앨범·이름이 들어가는 원본은 저장소에 커밋하지 않습니다.
+
+## 새로운 모델 비교 실행
+
+저장된 원본 결과를 덮어쓰지 않도록 새 출력 경로를 지정함  
+아래 명령은 `LLMfinal`에서 Ollama와 `qwen3.5:2b`를 준비한 뒤 실행함
+
+```powershell
+python scripts/probe_visual_context.py --output runs/new-visual-context.json
+python scripts/probe_icon_swap.py --phase 1 --output runs/new-icon-swap.json
+python scripts/probe_camera_calibration.py --phase 1 --output runs/new-camera-calibration.json
+```
+
+기존 `runs` 파일과 겹치면 다른 이름을 사용함  
+최초 아이콘 시험과 별도 카메라 판별 조건은 서로 다른 실험이며 합쳐 성능으로 계산하지 않음
