@@ -6,6 +6,9 @@
 | :--- | :--- | :--- |
 | 보기 | [실제 안내 장면](../DEMO.md) | 단계별 실제 발췌·피규어 |
 | 1 | [기술 구조](../ARCHITECTURE.md) | 데이터·OCR·VLM·PiP |
+| 근거 | [VLM 도입 이유](../VLM_RATIONALE.md) | OCR·규칙과의 역할 차이, 미검증 가설 |
+| 환경 | [재현 정보](../REPRODUCIBILITY.md) | 현재 PC·모델 식별값·미확인 조건 |
+| 계획 | [구체적 검증 계획](../VALIDATION_PLAN.md) | 성능 A/B·지연·무재설치 재연결 |
 | 2 | [실행](../SETUP.md) | 서버·인증·앱 빌드 |
 | 3 | [실험](../EVALUATION.md) | 실제 확인·자동 검사·한계 |
 | 4 | [보안](../SECURITY.md) | 개인정보·토큰 |

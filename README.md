@@ -4,7 +4,7 @@
 
 익숙하지 않은 앱에서 여러 메뉴를 거쳐야 하는 사용자를 위해, 긴 설명 대신 현재 상황에 맞는 안내를 제공합니다. 카카오톡 프로필 사진 변경을 대상으로 화면 수신부터 한국어 안내 표시까지 구현한 연구 시제품입니다.
 
-[기술 구조](docs/ARCHITECTURE.md) · [설치 및 실행](docs/SETUP.md) · [실험과 한계](docs/EVALUATION.md) · [보안](docs/SECURITY.md) · [향후 계획](docs/ROADMAP.md)
+[기술 구조](docs/ARCHITECTURE.md) · [설치 및 실행](docs/SETUP.md) · [실험과 한계](docs/EVALUATION.md) · [보안](docs/SECURITY.md) · [향후 계획](docs/ROADMAP.md) · [VLM을 쓰는 이유](docs/VLM_RATIONALE.md) · [재현 환경](docs/REPRODUCIBILITY.md)
 
 ## 실제 안내 장면
 
@@ -66,6 +66,16 @@ flowchart LR
 | 연결 | HTTPS 터널 / Bearer 토큰 | 암호화 전송 및 요청 인증 |
 
 Qwen은 **모델**, Ollama는 **로컬 실행 도구**입니다. 실시간 화면은 학습 자료가 아닌 추론 입력입니다. OCR/규칙이 우선이므로 모든 안내가 VLM 결과는 아닙니다.
+
+## 왜 VLM을 사용하는가
+
+OCR은 글자·위치를 추출하지만 그 문구가 현재 목표에서 어떤 행동을 뜻하는지까지 결정하지는 않습니다. VLM은 **규칙이 처리하지 못한 일부 화면을 이미지·OCR·목표의 맥락에서 해석하는 보조 수단**으로 도입했습니다.
+
+현재 프로필 변경은 규칙 처리 비중이 커서 **VLM의 필수성·성능 향상은 아직 입증하지 못했습니다.** 동일 입력에서 ‘OCR·규칙만’, ‘이미지 포함 모델 보조’, ‘텍스트만 모델 보조’를 비교하고, 추가 해결보다 오류·지연이 크면 사용 범위를 줄일 계획입니다.
+
+- [VLM 도입 근거와 현재 역할](docs/VLM_RATIONALE.md)
+- [성능 비교·지연·재연결의 구체적 검증 계획](docs/VALIDATION_PLAN.md)
+- [현재 PC·모델 식별값 및 미확인 기기 환경](docs/REPRODUCIBILITY.md)
 
 ## 빠른 시작
 

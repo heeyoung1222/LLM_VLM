@@ -1,0 +1,81 @@
+{
+  "recorded_on": "2026-12-14",
+  "scope": "Current PC observation, not a reconstruction of earlier test conditions",
+  "python": "3.11.9",
+  "os": "Windows",
+  "os_version": "10.0.26300",
+  "architecture": "AMD64",
+  "hardware": {
+    "gpu": [
+      "Intel(R) UHD Graphics",
+      "NVIDIA GeForce MX250"
+    ],
+    "cpu": [
+      "Intel(R) Core(TM) i7-10510U CPU @ 1.80GHz"
+    ],
+    "ram_gib": 15.8,
+    "os_caption": "Microsoft Windows 11 Home"
+  },
+  "packages": {
+    "Pillow": "12.3.0",
+    "rapidocr": "3.10.0",
+    "onnxruntime": "1.32.0",
+    "numpy": "2.4.6",
+    "opencv-python-headless": "5.1.0.95"
+  },
+  "ollama": {
+    "tag": "qwen3.5:2b",
+    "manifest_status": "offline file observed",
+    "local_manifest_sha256": "ae1e257587aba65399b17e22000128fae7d5e9ae02ecc300cb9106c461eaf494",
+    "layers": [
+      {
+        "mediaType": "application/vnd.ollama.image.projector",
+        "digest": "sha256:5ddf560e34046fd958b2576324f2a9b57d70f297afe6526958d60a23f3bfc20b",
+        "size": 671372768
+      },
+      {
+        "mediaType": "application/vnd.ollama.image.model",
+        "digest": "sha256:e8bf47d40c5ba68baf8f3e503ee36710da6e8641cb0a670a508cff5b3f0cfbf7",
+        "size": 2012012448
+      },
+      {
+        "mediaType": "application/vnd.ollama.image.template",
+        "digest": "sha256:b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+        "size": 13
+      },
+      {
+        "mediaType": "application/vnd.ollama.image.license",
+        "digest": "sha256:50cbab8a892c5f2993b8c7351a99182507472def3b1374558308605d99b86b32",
+        "size": 11343
+      },
+      {
+        "mediaType": "application/vnd.ollama.image.params",
+        "digest": "sha256:9371364b27a52acac9d87f88bd93c9db1174d8d6ec57f6888925cdc1788871ff",
+        "size": 65
+      },
+      {
+        "mediaType": "application/vnd.ollama.manifest.list.v2+json",
+        "digest": "sha256:0b28bbb3449dcb370c881ce3afacc557047fc7ecbcacaeb280c92c2bf9f11beb",
+        "size": 470
+      },
+      {
+        "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+        "digest": "sha256:0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "size": 1088
+      }
+    ],
+    "interpretation": "Current local manifest only; not proof of the model loaded during earlier device tests",
+    "running_server_version": null,
+    "version_command_tokens": [
+      "0.40.16"
+    ],
+    "explicit_client_version": "0.40.16"
+  },
+  "historical_device_test": {
+    "device": "iPhone 16 (user-confirmed)",
+    "ios_version": null,
+    "kakaotalk_version": null,
+    "model_digest_at_test": null,
+    "note": "Not recorded; do not infer from current PC metadata"
+  }
+}

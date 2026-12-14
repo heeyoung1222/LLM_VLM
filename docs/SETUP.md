@@ -2,6 +2,8 @@
 
 [소개](../README.md) · [구조](ARCHITECTURE.md) · [보안](SECURITY.md)
 
+[재현 환경 상세](REPRODUCIBILITY.md)에서 현재 PC 관찰값과 미확인 기기 조건을 구분했습니다.
+
 ## 준비물
 
 서버는 Python 3.11·Ollama·OCR/모델용 자원이 필요합니다. 앱 빌드는 macOS·Xcode·XcodeGen, 설치는 App Group과 방송 확장을 보존하는 서명 환경이 필요합니다. 실기 검증은 iPhone 16이며 deployment target iOS 15.0이 모든 기기 검증을 뜻하지 않습니다.

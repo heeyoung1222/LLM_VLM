@@ -46,6 +46,8 @@
 
 ## 4. VLM 보조 판단
 
+[왜 사용하는지와 현재 한계](VLM_RATIONALE.md) · [추가 기여 비교 계획](VALIDATION_PLAN.md)
+
 규칙 판단이 어려우면 `model_guidance.py`가 Ollama의 로컬 `/api/chat`을 호출합니다. 기본 모델은 `qwen3.5:2b`입니다.
 
 입력은 화면 이미지·OCR 후보·목표·이전 단계·제한된 경로 설명입니다. 출력은 허용된 행동·대상 문구·선택 종류의 JSON입니다. 아래는 형식 예시입니다.
@@ -103,4 +105,4 @@
 | [Ollama Chat API](https://docs.ollama.com/api/chat) | 로컬 모델 요청과 JSON 응답 |
 | [Ollama Qwen3.5:2b](https://ollama.com/library/qwen3.5:2b) | 사용 모델 태그 |
 
-온라인 모델 태그·문서는 변경될 수 있습니다. 엄밀한 후속 성능 비교에서는 Ollama 버전과 모델 digest, iOS·카카오톡 버전, PC 자원을 함께 기록해야 합니다. 기존 실기의 해당 세부 버전을 소급해 추정하지 않았습니다.
+온라인 모델 태그·문서는 변경될 수 있습니다. [현재 환경과 오프라인 모델 식별값](REPRODUCIBILITY.md)을 기록했으며, 실행 모델·기기 버전의 미확인 항목은 과거 실기값으로 소급 추정하지 않았습니다.
