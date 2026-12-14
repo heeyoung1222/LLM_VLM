@@ -92,7 +92,7 @@ python -m unittest discover -s phone-guide -p "test_*.py"
 | 추가 실기 필요 | 주소 변경 후 무재설치 재연결, 다른 기기·네트워크 |
 | 미측정 | 성공률·평균 지연·OCR 정확도·VLM 기여도·고령 사용자 효과 |
 
-자동 검사는 실제 과제 성공률과 다릅니다. [실험 문서](docs/EVALUATION.md)에서 구분했습니다. 자동 클릭·범용 iPhone 제어·상용 서비스 완성을 주장하지 않습니다.
+[GitHub 새 환경 자동 검사도 통과했습니다](https://github.com/heeyoung1222/LLM_VLM/actions/runs/49214041338). 자동 검사는 실제 과제 성공률과 다릅니다. [실험 문서](docs/EVALUATION.md)에서 구분했습니다. 자동 클릭·범용 iPhone 제어·상용 서비스 완성을 주장하지 않습니다.
 
 개인 화면·토큰·설정 IPA는 저장소에서 제외합니다. 초기 Bluetooth 코드의 AGPL 라이선스는 [제3자 코드 안내](THIRD_PARTY_NOTICES.md)를 확인하세요. 저장소 전체에 임의의 단일 라이선스를 부여하지 않았습니다.
 

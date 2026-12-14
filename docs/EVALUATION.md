@@ -40,6 +40,8 @@ python -m unittest discover -s phone-guide -p "test_*.py"
 
 합성 이미지·모의 응답·로컬 HTTP 기반입니다. 실제 과제 142회 성공 또는 현재 VLM 정확도 평가가 아닙니다. 의존성 파일은 기존 환경 버전이며 새 환경 설치는 CI 결과와 함께 확인해야 합니다.
 
+새 Windows GitHub Actions 환경에서도 의존성 설치 및 같은 전체 검사가 통과했습니다: [Python regression tests 49214041338](https://github.com/heeyoung1222/LLM_VLM/actions/runs/49214041338).
+
 ## iOS 빌드
 
 [Actions 46216476306](https://github.com/heeyoung1222/LLM_VLM/actions/runs/46216476306)에서 0.12 빌드·워크플로 검사를 통과한 이력이 있습니다. 이번 문서 정리에서 iOS 재빌드는 수행하지 않습니다. Swift 검사는 `ios-capture/Tests/`, 초기 bridge 검사는 `ios-bridge/Tests/`에 있습니다.
