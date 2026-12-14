@@ -75,7 +75,7 @@ OCR은 글자·위치를 추출하지만 그 문구가 현재 목표에서 어�
 
 - [VLM 도입 근거와 현재 역할](docs/VLM_RATIONALE.md)
 - [성능 비교·지연·재연결의 구체적 검증 계획](docs/VALIDATION_PLAN.md)
-- [현재 PC·모델 식별값 및 미확인 기기 환경](docs/REPRODUCIBILITY.md)
+- [확인된 iPhone 실기·현재 환경과 미기록 버전](docs/REPRODUCIBILITY.md)
 
 ## 빠른 시작
 
