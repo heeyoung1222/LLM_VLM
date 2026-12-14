@@ -6,6 +6,12 @@
 
 [기술 구조](docs/ARCHITECTURE.md) · [설치 및 실행](docs/SETUP.md) · [실험과 한계](docs/EVALUATION.md) · [보안](docs/SECURITY.md) · [향후 계획](docs/ROADMAP.md)
 
+## 실제 안내 장면
+
+![앨범 선택·사진 확인·프로필 저장의 실제 PiP 안내](docs/assets/actual-guidance-sequence.png)
+
+사용자 제공 실기 캡처에서 **작은 창의 안내 문구를 그대로 발췌**했습니다. 개인 사진·이름·앨범이 있는 전체 화면은 게시하지 않았습니다. 각 단계의 문구를 새로 그린 목업이 아닙니다. [장면별 설명과 원본 발췌](docs/DEMO.md)
+
 ## 프로젝트 요약
 
 | 항목 | 최종 제출 범위 |
@@ -22,6 +28,13 @@
 
 ## 시스템 구성
 
+![시스템 전체 파이프라인](docs/assets/system-pipeline.png)
+
+실제 캡처와 구분되는 구현 설명용 피규어입니다. OCR/규칙 우선 경로와 선택적 VLM 경로를 분리했습니다.
+
+<details>
+<summary>편집 가능한 Mermaid 구조도</summary>
+
 ```mermaid
 flowchart LR
     A[iPhone ReplayKit 화면] -->|HTTPS · 인증 토큰| B[PC Python 서버]
@@ -34,6 +47,8 @@ flowchart LR
     G --> H[사용자가 직접 누름]
     H --> A
 ```
+
+</details>
 
 사진 미리보기에서는 **‘확인’**, 프로필 편집 화면에서는 **‘완료’**를 안내합니다. 이전 단계만으로 선택·저장 성공을 가정하지 않습니다.
 
@@ -94,6 +109,6 @@ python -m unittest discover -s phone-guide -p "test_*.py"
 
 [GitHub 새 환경 자동 검사도 통과했습니다](https://github.com/heeyoung1222/LLM_VLM/actions/runs/49214041338). 자동 검사는 실제 과제 성공률과 다릅니다. [실험 문서](docs/EVALUATION.md)에서 구분했습니다. 자동 클릭·범용 iPhone 제어·상용 서비스 완성을 주장하지 않습니다.
 
-개인 화면·토큰·설정 IPA는 저장소에서 제외합니다. 초기 Bluetooth 코드의 AGPL 라이선스는 [제3자 코드 안내](THIRD_PARTY_NOTICES.md)를 확인하세요. 저장소 전체에 임의의 단일 라이선스를 부여하지 않았습니다.
+개인 식별 화면·토큰·설정 IPA는 저장소에서 제외하며, 실제 사용 자료는 개인정보가 없는 안내 문구 발췌만 포함합니다. 초기 Bluetooth 코드의 AGPL 라이선스는 [제3자 코드 안내](THIRD_PARTY_NOTICES.md)를 확인하세요. 저장소 전체에 임의의 단일 라이선스를 부여하지 않았습니다.
 
 **작성:** 정희영 · **제출 정리:** 2026-12-14

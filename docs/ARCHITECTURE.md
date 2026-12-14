@@ -2,6 +2,10 @@
 
 [소개](../README.md) · [실행](SETUP.md) · [실험](EVALUATION.md)
 
+![시스템 파이프라인](assets/system-pipeline.png)
+
+위 그림은 코드 구조를 설명하는 도식입니다. [실제 안내 캡처](DEMO.md)는 별도로 구분합니다.
+
 ## 1. 현재 경로
 
 최종 경로는 **iPhone 16 → PC → 같은 iPhone의 PiP**입니다. `ios-bridge/`와 `android-assistive-lab/`은 초기 대안 연구입니다. `server.py`는 공통·초기 API이며 현재 iPhone 진입점은 `iphone_relay.py`입니다.
@@ -69,6 +73,8 @@
 `CaptureRelayFeed.swift`가 `/source-preview`를 받아 화면·확대·문구를 구성합니다. `GuidanceFrameFactory.swift`가 640×480 영상을 만들고 **IOSurface 기반 CVPixelBuffer → CMSampleBuffer → AVSampleBufferDisplayLayer → AVKit PiP**로 표시합니다. 실제 카카오톡 버튼 위 임의 오버레이나 자동 터치가 아닙니다.
 
 명시적 발표 캡처 모드에서는 안내창이 입력에 재포함될 수 있어 `pip_visual_mask.py`로 초록 테두리 영역을 가립니다. 테두리를 확인하지 못하면 분석을 보류합니다.
+
+![PiP 영상 생성 과정](assets/pip-rendering.png)
 
 ## 주요 API
 
