@@ -80,3 +80,8 @@ python -m unittest discover -s phone-guide -p "test_*.py"
 ## 통제된 주소 전환 검사 시도
 
 작동 중인 주소 A를 유지한 채 두 번째 HTTPS 주소 B를 준비했으나 외부 터널 서비스가 HTTP 429로 발급을 거절했습니다. B가 준비되지 않아 앱 설정 변경·주소 전환은 실행하지 않았습니다. [시도 기록](../evaluation/results/reconnection-attempt.json)은 앱 재연결 성공/실패 결과가 아닌 외부 준비 단계의 차단입니다. 향후 B 준비 후 새 프레임·실제 PiP 갱신·기존 경로 종료 후 통신 지속을 확인해야 합니다.
+
+
+## VLM 사용 근거에 대한 추가 통제 실험
+
+같은 ‘확인’ 문자만 갖는 사진 격자·잠금 입력 합성 화면 2개에서 이미지 포함/제외 4회 비교를 수행했습니다. 이미지 포함 사진 격자만 `wait/photo`로 정답을 반환했고 다른 3회는 adapter 사용 불가 출력이었습니다. 양성 기준을 충족하지 못했으므로 VLM 추가 효과의 실증 근거로 제시하지 않습니다. [설계·전 결과·한계](../evaluation/visual-context-probe/README.md)를 공개했습니다.

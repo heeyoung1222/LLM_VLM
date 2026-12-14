@@ -1,0 +1,63 @@
+{
+  "recorded_on": "2026-12-14",
+  "status": "completed",
+  "design_sha256": "b489dd1f6a043c129b75b0a417eecfbd5e3df695928aae7c80a922c2f5bde7c0",
+  "model_digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+  "model": "qwen3.5:2b",
+  "model_adapter_sha256": "b6a92b802921aa556e5a8155696d1a010bc02d034a8979f116bfac2f7de9b53f",
+  "scope": "Production adapter rejects sparse OCR before model; this probes model capacity only, not integrated-app benefit",
+  "request_timeout_seconds": 120,
+  "rows": [
+    {
+      "case": "photo-grid",
+      "condition": "image",
+      "image_sha256": "96bfc11c0192549d485f393aa3a5cdea8ffc3951057935ace6946427048f01bc",
+      "request_sha256": "1d2c9c717c98875bb38a7401b968be1076a9eacd5d90831868b42293091c7f7b",
+      "answer": {
+        "mode": "wait",
+        "label": "",
+        "choice": "photo"
+      },
+      "error_type": null,
+      "matches_expected": true,
+      "seconds": 22.464
+    },
+    {
+      "case": "photo-grid",
+      "condition": "text",
+      "image_sha256": "96bfc11c0192549d485f393aa3a5cdea8ffc3951057935ace6946427048f01bc",
+      "request_sha256": "58f76d66c647924aa14d969214eb9d6341b6bf8a3be22b5eed9ca4ea0b834ffa",
+      "answer": {},
+      "error_type": null,
+      "matches_expected": false,
+      "seconds": 13.06
+    },
+    {
+      "case": "locked-form",
+      "condition": "text",
+      "image_sha256": "d0c6d592ce1c884e3f2fa6cde58ee92ca1485d56ace2e8d6c605b19857e4cd15",
+      "request_sha256": "58f76d66c647924aa14d969214eb9d6341b6bf8a3be22b5eed9ca4ea0b834ffa",
+      "answer": {},
+      "error_type": null,
+      "matches_expected": false,
+      "seconds": 7.332
+    },
+    {
+      "case": "locked-form",
+      "condition": "image",
+      "image_sha256": "d0c6d592ce1c884e3f2fa6cde58ee92ca1485d56ace2e8d6c605b19857e4cd15",
+      "request_sha256": "0af584217adb5c6a6e17b734d33ac40baf6582690c7cae50b704bd9ab1ce1bc0",
+      "answer": {},
+      "error_type": null,
+      "matches_expected": false,
+      "seconds": 17.344
+    }
+  ],
+  "predeclared_positive_met": false,
+  "limits": [
+    "Two controlled synthetic cases, not independent evaluation",
+    "120-second evaluation timeout versus 6-second production timeout",
+    "Production sparse-OCR gate does not invoke the model for these inputs",
+    "No evidence of necessity, superiority over other CV methods, or current-app improvement"
+  ]
+}

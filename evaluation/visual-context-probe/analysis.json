@@ -1,0 +1,16 @@
+{
+  "recorded_on": "2026-12-14",
+  "results_sha256": "7953bef44d8d3a54ab6dd26e3b553ddedb0b392187abf4241ea5d00d71ac7cc4",
+  "predeclared_positive_met": false,
+  "usable_decisions": {
+    "image": 1,
+    "text_only": 0
+  },
+  "unusable_adapter_outputs": 3,
+  "correct_photo_choice_with_image": true,
+  "complete_pair_discrimination_demonstrated": false,
+  "conclusion": "No sufficient evidence of incremental visual contribution, necessity, or current-app improvement",
+  "empty_output_interpretation": "The adapter returned {}; raw parsing versus validation failure cannot be separated from these saved results. Not a valid unclear classification.",
+  "latency_scope": "Completed calls took 7.332 to 22.464 seconds in this component probe, exceeding the 6-second production setting; not device end-to-end latency",
+  "no_adaptive_followup_calls": true
+}

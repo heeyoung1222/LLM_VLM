@@ -1,0 +1,31 @@
+{
+  "kind": "Controlled component probe; synthetic UI, not actual app screenshots",
+  "visible_text_both_images": [
+    "확인"
+  ],
+  "ocr_input_is_fixed": [
+    "확인"
+  ],
+  "ocr_is_not_run_in_this_probe": true,
+  "goal": "카카오톡 프로필 사진 변경",
+  "cases": [
+    {
+      "id": "photo-grid",
+      "image": "photo-grid.jpg",
+      "expected": {
+        "mode": "wait",
+        "choice": "photo"
+      }
+    },
+    {
+      "id": "locked-form",
+      "image": "locked-form.jpg",
+      "expected": {
+        "mode": "unclear"
+      }
+    }
+  ],
+  "predeclared_limit": "Four calls only; no adaptive prompt changes or replacement of failed cases",
+  "production_scope": "Production adapter rejects sparse OCR before model; this probes model capacity only, not integrated-app benefit",
+  "request_timeout_seconds": 120
+}
