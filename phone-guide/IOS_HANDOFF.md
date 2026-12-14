@@ -1,3 +1,5 @@
+> **과거 개발 기록:** 당시 상태를 보존한 문서입니다. 최종 현황은 루트 README와 docs/EVALUATION.md를 우선하세요.
+
 ## 2026-11-28 0.10 공유 불가 실기·0.11 수정 전달
 사용자0.10설치후주소빈칸disabled/공유설정사용불가화면보고. USB installationproxy읽기에서host0.10(10),실제ALTAppGroups/서명appgroup동일·GroupContainers존재확인(AppleID/token출력/저장안함). host무료그룹등록은성공했으나ext서명Info직접조회안됨. 임시PC서명cache없음. 원인완전확정아님/무료미지원단정금지.
 수정0.11: group/container는ownBundle.main,legacy주소만embeddedextension에서읽도록분리. isWritableFile추정거절제거/실제원자save+readback으로판정. UIgroup/container오류분리/정상container+설정오류때재저장허용. 하드코딩0.8표시를실제bundle버전으로수정. 독립QA승인,CI46104683437(3becb89)success(native9개포함). ZIP/버전/Info외바이트불변/외부다운로드검증. current011-private-path.txt/개인record에현재링크·A/B주소·해시. appgroup_device_verified/reconnect_device_verified는아직false.

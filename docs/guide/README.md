@@ -1,29 +1,16 @@
-# 지금 뭐 눌러? — 휴대폰 화면 기반 음성 안내 자료 안내
+# 문서 안내
 
 [프로젝트 소개](../../README.md)
 
-## 읽는 순서
+| 순서 | 문서 | 내용 |
+| :--- | :--- | :--- |
+| 1 | [기술 구조](../ARCHITECTURE.md) | 데이터·OCR·VLM·PiP |
+| 2 | [실행](../SETUP.md) | 서버·인증·앱 빌드 |
+| 3 | [실험](../EVALUATION.md) | 실제 확인·자동 검사·한계 |
+| 4 | [보안](../SECURITY.md) | 개인정보·토큰 |
+| 5 | [계획](../ROADMAP.md) | 재연결·기능·평가 |
+| 참고 | [iPhone 코드](../../phone-guide/ios-capture/README.md) | 파일별 역할 |
+| 참고 | [초기 bridge](../../phone-guide/ios-bridge/README.md) | Bluetooth 연구·라이선스 |
+| 과거 | [이력](history.md) | 당시 상태, 최종 결과와 구분 |
 
-1. 루트 README에서 프로젝트 목적과 현재 결과를 확인합니다.
-2. 아래 링크에서 실제 근거 자료와 실행 진입점을 선택합니다.
-3. 상세 설정과 과거 기록은 기존 문서를 참고합니다.
-
-| 자료 | 설명 |
-|---|---|
-| [최신 검증 상태와 다음 작업](<../../phone-guide/IOS_HANDOFF.md>) | 최신 검증 상태와 다음 작업 |
-| [화면 캡처 앱](<../../phone-guide/ios-capture/README.md>) | 화면 캡처 앱 |
-| [음성·포인터 보조 앱과 라이선스](<../../phone-guide/ios-bridge/README.md>) | 음성·포인터 보조 앱과 라이선스 |
-| [설치 준비와 검사](<../../phone-guide/INSTALL_PREPARATION.md>) | 설치 준비와 검사 |
-| [설정 복원](<../../phone-guide/RESTORE_AFTER_PROJECT.md>) | 설정 복원 |
-| [수동 빌드 워크플로](<../../.github/workflows/compile.yml>) | 수동 빌드 워크플로 |
-
-## 파일 구성
-
-| 위치 | 기존 파일 수 |
-|---|---:|
-| 루트 파일 | 2 |
-| phone-guide | 87 |
-
-실행 코드와 데이터·결과의 기존 경로를 사용합니다. 문서 안내와 개발 이력은 docs/guide에 모았습니다. 폴더별 원본 파일은 위 링크에서 열 수 있습니다.
-
-[기존 README의 상세 내용](history.md)에는 당시 설정과 실행 방법을 보존했습니다. 현재 파일 구성과 다른 과거 상태는 루트 README 및 직접 연결된 자료와 함께 확인합니다.
+과거 설치·인계 기록은 개발 당시 문맥을 보존한 자료입니다. 최종 제출 현황은 루트 README와 위 문서를 우선합니다.

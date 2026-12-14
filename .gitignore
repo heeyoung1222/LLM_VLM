@@ -7,3 +7,20 @@ build/
 *.ipa
 .env
 *.sqlite3
+
+# Local environments, credentials and generated device assets
+.venv/
+venv/
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision
+*.key
+*.cer
+DerivedData/
+*.xcresult/
+GeneratedCapture-Info.plist
+*-configured.ipa
+*-secrets.json
+.DS_Store
