@@ -89,3 +89,18 @@
 | `POST /stop` | source 또는 bridge | 안내 중지 |
 
 전체 요청 형식은 [서버 코드](../phone-guide/iphone_relay.py)와 HTTP 계약 검사를 기준으로 합니다.
+
+
+## 공식 기술 출처
+
+아래는 구현에 사용한 API·도구의 공식 문서입니다. 도구 자체의 기능 설명과 본 프로젝트의 실험 결과를 구분합니다. 확인 기준은 2026-12-14입니다.
+
+| 자료 | 관련 구현 |
+| :--- | :--- |
+| [Apple ReplayKit · RPBroadcastSampleHandler](https://developer.apple.com/documentation/replaykit/rpbroadcastsamplehandler) | 방송 확장과 샘플 버퍼 처리 |
+| [Apple AVKit · PiP content source](https://developer.apple.com/documentation/avkit/avpictureinpicturecontroller/init%28contentsource%3A%29) | 샘플 버퍼 레이어 기반 PiP |
+| [RapidOCR 파라미터](https://rapidai.github.io/RapidOCRDocs/main/install_usage/rapidocr/parameters/) | 인식기·방향 분류 구성 |
+| [Ollama Chat API](https://docs.ollama.com/api/chat) | 로컬 모델 요청과 JSON 응답 |
+| [Ollama Qwen3.5:2b](https://ollama.com/library/qwen3.5:2b) | 사용 모델 태그 |
+
+온라인 모델 태그·문서는 변경될 수 있습니다. 엄밀한 후속 성능 비교에서는 Ollama 버전과 모델 digest, iOS·카카오톡 버전, PC 자원을 함께 기록해야 합니다. 기존 실기의 해당 세부 버전을 소급해 추정하지 않았습니다.

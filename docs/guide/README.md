@@ -10,6 +10,7 @@
 | 3 | [실험](../EVALUATION.md) | 실제 확인·자동 검사·한계 |
 | 4 | [보안](../SECURITY.md) | 개인정보·토큰 |
 | 5 | [계획](../ROADMAP.md) | 재연결·기능·평가 |
+| 최종 | [제출 점검](../SUBMISSION_CHECK.md) | 확인 결과와 열람 권한 조건 |
 | 참고 | [iPhone 코드](../../phone-guide/ios-capture/README.md) | 파일별 역할 |
 | 참고 | [초기 bridge](../../phone-guide/ios-bridge/README.md) | Bluetooth 연구·라이선스 |
 | 과거 | [이력](history.md) | 당시 상태, 최종 결과와 구분 |
