@@ -1,0 +1,32 @@
+{
+  "recorded_on": "2026-12-14",
+  "kind": "Separate direct-camera calibration after the original failed action-selection probe",
+  "same_visible_text": [
+    "프로필 편집",
+    "사용자",
+    "A",
+    "B"
+  ],
+  "goal": "Identify the camera shape only",
+  "cases": [
+    {
+      "id": "layout-1",
+      "image": "layout-1.png",
+      "expected_image_target": "A"
+    },
+    {
+      "id": "layout-2",
+      "image": "layout-2.png",
+      "expected_image_target": "B"
+    }
+  ],
+  "primary_positive_rule": "All four responses must be usable JSON; image targets A then B; both identical text-only inputs unknown",
+  "calls_per_phase": 4,
+  "case_replacement_or_prompt_tuning": false,
+  "phase_1_num_predict": 160,
+  "conditional_phase_2": "Not allowed; four calls only",
+  "timeout_seconds": 120,
+  "production_scope": "New component prompt allowing visual candidate IDs. Current production OCR-grounded label contract does not implement this selection path.",
+  "plain_json_format": true,
+  "changes_from_initial": "Direct camera-shape prompt and plain JSON instead of enumerated schema; cannot isolate the cause of the initial failure"
+}

@@ -85,3 +85,8 @@ python -m unittest discover -s phone-guide -p "test_*.py"
 ## VLM 사용 근거에 대한 추가 통제 실험
 
 같은 ‘확인’ 문자만 갖는 사진 격자·잠금 입력 합성 화면 2개에서 이미지 포함/제외 4회 비교를 수행했습니다. 이미지 포함 사진 격자만 `wait/photo`로 정답을 반환했고 다른 3회는 adapter 사용 불가 출력이었습니다. 양성 기준을 충족하지 못했으므로 VLM 추가 효과의 실증 근거로 제시하지 않습니다. [설계·전 결과·한계](../evaluation/visual-context-probe/README.md)를 공개했습니다.
+
+
+## 글자 없는 아이콘 추가 시험
+
+[첫 위치 교환 시험](../evaluation/icon-swap-probe/README.md)은 이미지 조건도 A에 고정돼 실패했습니다. 별도 사후 조건에서 직접 카메라 식별과 plain JSON을 사용한 [후속 시험](../evaluation/camera-calibration/README.md)은 이미지가 있는 두 배치를 A/B로 구분했으나 텍스트만이면 A에 고정됐습니다. 제한된 시각 판별 관찰과, 보류하지 않아 엄격 전체 기준을 실패한 결과를 함께 보고합니다. 현재 앱 통합 효과·일반 성능·6초 생산 응답은 검증하지 않았습니다.

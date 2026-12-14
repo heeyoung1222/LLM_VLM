@@ -74,6 +74,7 @@ OCR은 글자·위치를 추출하지만 그 문구가 현재 목표에서 어�
 현재 프로필 변경은 규칙 처리 비중이 큽니다. [이미지 유무 통제 실험](evaluation/visual-context-probe/README.md)도 수행했지만 사전 기준을 충족하지 못해 **VLM의 필수성·성능 향상은 아직 입증하지 못했습니다.** 동일 입력에서 ‘OCR·규칙만’, ‘이미지 포함 모델 보조’, ‘텍스트만 모델 보조’를 비교하고, 추가 해결보다 오류·지연이 크면 사용 범위를 줄일 계획입니다.
 
 - [VLM 도입 근거와 현재 역할](docs/VLM_RATIONALE.md)
+- [카메라 아이콘 위치 교환 시험: 관측과 엄격 기준 실패](evaluation/camera-calibration/README.md)
 - [성능 비교·지연·재연결의 구체적 검증 계획](docs/VALIDATION_PLAN.md)
 - [확인된 iPhone 실기·현재 환경과 미기록 버전](docs/REPRODUCIBILITY.md)
 

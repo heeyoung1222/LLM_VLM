@@ -1,0 +1,30 @@
+{
+  "recorded_on": "2026-12-14",
+  "kind": "Controlled synthetic icon component probe; NOT actual app screenshots",
+  "same_visible_text": [
+    "프로필 편집",
+    "사용자",
+    "A",
+    "B"
+  ],
+  "goal": "프로필 사진 변경",
+  "cases": [
+    {
+      "id": "layout-1",
+      "image": "layout-1.png",
+      "expected_image_target": "A"
+    },
+    {
+      "id": "layout-2",
+      "image": "layout-2.png",
+      "expected_image_target": "B"
+    }
+  ],
+  "primary_positive_rule": "All four responses must be usable JSON; image targets A then B; both identical text-only inputs unknown",
+  "calls_per_phase": 4,
+  "case_replacement_or_prompt_tuning": false,
+  "phase_1_num_predict": 160,
+  "conditional_phase_2": "Only if phase 1 has empty content with thinking tokens and done_reason length, repeat ALL four with num_predict 512; preserve phase 1, no other changes",
+  "timeout_seconds": 120,
+  "production_scope": "New component prompt allowing visual candidate IDs. Current production OCR-grounded label contract does not implement this selection path."
+}
