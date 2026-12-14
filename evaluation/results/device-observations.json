@@ -1,0 +1,25 @@
+{
+  "recorded_on": "2026-12-14",
+  "environment_reference": "../../docs/environment/runtime-observation.json",
+  "adapter_commit": "9332a757936611850a865bf6e4e65aab027dc26a",
+  "scope": "Actual user-confirmed stage observation, not a controlled repeated performance trial",
+  "observations": [
+    {
+      "stage": "favorites_photo_picker",
+      "original_symptom": "Generic screen-checking caption did not advance",
+      "observed_fixed_ui": [
+        "Favorites title",
+        "top-left close control"
+      ],
+      "fix": "Scoped OCR fast path requiring album history, unique aligned chrome and security/overlay exclusions",
+      "device_result": "User confirmed photo-choice guidance became visible",
+      "evidence": "User report after server-only fix",
+      "full_task_completion": true,
+      "latency_measured": false,
+      "success_rate_measured": false,
+      "completion_evidence": "User confirmed photo choice, preview confirmation and final save guidance were correct after the picker fix",
+      "repeated_trial_count": null
+    }
+  ],
+  "privacy": "No actual photos, personal album names, device identifiers, tokens or raw screenshots included"
+}

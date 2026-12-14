@@ -11,6 +11,8 @@
 
 구체적인 조건·수집 지표·실패 시 개선 방향·통과 기준은 [검증 계획](VALIDATION_PLAN.md)에 정리했습니다. 현재 환경은 [재현 기록](REPRODUCIBILITY.md), 모델 사용 이유와 유지 기준은 [VLM 도입 근거](VLM_RATIONALE.md)를 참고하세요.
 
+최근 주소 전환 시도는 두 번째 터널 발급의 HTTP 429로 준비 단계에서 중단됐습니다. 기존 주소·설치는 유지했으며 앱 기능 실패로 집계하지 않습니다. [시도 기록](../evaluation/results/reconnection-attempt.json)을 참고하세요.
+
 ## 예정 기능
 
 | 기능 | 사용자 목표 예시 | 추가 구현 |

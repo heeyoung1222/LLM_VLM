@@ -1,0 +1,11 @@
+{
+  "recorded_on": "2026-12-14",
+  "status": "blocked_before_origin_transition",
+  "blocker": "External quick-tunnel provisioning returned HTTP 429",
+  "attempts": 1,
+  "origin_B_prepared": false,
+  "app_setting_changed_for_B": false,
+  "new_ipa_created": false,
+  "controlled_A_to_B_success": null,
+  "note": "The existing working origin A was kept intact; do not interpret this as an app reconnection failure or success"
+}
