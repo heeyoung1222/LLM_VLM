@@ -5,5 +5,12 @@
   "current_kakaotalk_version": "26.10.3",
   "ios_version": null,
   "same_version_during_previous_tests": null,
-  "note": "App version, not iOS version; does not retroactively identify earlier test versions"
+  "note": "Current iOS and app versions verified directly; not proof of versions during earlier trials",
+  "current_ios_version": "27.2.1",
+  "current_ios_build": "24B156",
+  "verification_source": "Connected iPhone read-only device/app metadata",
+  "current_capture_version": "0.12",
+  "current_capture_build": "12",
+  "current_kakaotalk_build": "2026.12.3.1",
+  "verified_on": "2026-12-14"
 }

@@ -107,3 +107,10 @@ Actions `Compile iPhone prototypes`는 수동 및 지정 브랜치의 capture/wo
 | 모델 실패 | `ollama list`·11434·모델 이름 |
 
 서버·터널은 각각 Ctrl+C로 종료합니다. 실패 지점 확인 전 반복 재설치하지 않습니다.
+
+
+## AltStore와 안내 앱이 함께 열리지 않을 때
+
+[AltStore 공식 안내](https://faq.altstore.io/altstore-classic/your-altstore)에 따르면 무료 서명 앱은 유효기간이 지나면 열리지 않을 수 있습니다. 앱이 설치되어 보이거나 버전 조회가 된다는 사실만으로 실행 가능하다고 판단하지 않습니다.
+
+앱을 먼저 삭제하지 말고, 표시되는 오류·AltServer 실행·USB 신뢰·서명 유효성을 구분해 확인합니다. Apple 계정 인증은 본인이 공식 AltServer 창에 직접 입력하며 저장소·채팅에 공유하지 않습니다. 주소 변경만으로 서명을 갱신할 수는 없습니다. 주소 재연결 기능 검증과 Apple 서명 유효기간 관리는 별개입니다.

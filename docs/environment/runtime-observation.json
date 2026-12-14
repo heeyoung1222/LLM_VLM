@@ -1,0 +1,45 @@
+{
+  "recorded_on": "2026-12-14",
+  "source": "Read-only local Ollama API and connected-device metadata",
+  "ollama_server_version": "0.40.16",
+  "installed_tag": {
+    "name": "qwen3.5:2b",
+    "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+    "size": 2683396812,
+    "details": {
+      "parent_model": "model.gguf",
+      "format": "gguf",
+      "family": "qwen35",
+      "families": [
+        "qwen35"
+      ],
+      "parameter_size": "1.9B",
+      "quantization_level": "Q8_0",
+      "context_length": 262144,
+      "embedding_length": 2048,
+      "runner": "llamacpp"
+    }
+  },
+  "loaded_model_at_observation": [
+    {
+      "name": "qwen3.5:2b",
+      "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+      "size": 2369666414,
+      "size_vram": 0,
+      "context_length": 4096
+    }
+  ],
+  "device": {
+    "product_type": "iPhone17,3",
+    "ios_version": "27.2.1",
+    "ios_build": "24B156",
+    "kakaotalk_version": "26.10.3",
+    "kakaotalk_build": "2026.12.3.1",
+    "capture_version": "0.12",
+    "capture_build": "12"
+  },
+  "limits": [
+    "Current observation, not a reconstruction of earlier successful device trials",
+    "Model loaded does not prove successful inference response"
+  ]
+}
