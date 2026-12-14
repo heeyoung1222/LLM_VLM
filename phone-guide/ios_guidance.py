@@ -142,6 +142,31 @@ def _analyze_ios(goal, previous, image):
         _diagnose(reason='profile_photo_menu_ambiguous', model_called=False)
         return {'mode': 'wait', 'text': '프로필 사진 메뉴를 확인하고 있어요. 앨범 항목이 보이면 직접 선택해주세요.',
                 'step': previous if held else 'wait:profile_camera'}
+    # iOS 27 can open the Favorites collection directly, without a photo-title.
+    # Require the observed centered fixed header AND aligned top-left close UI,
+    # after this workflow's album action. Never infer from personal album names.
+    favorite_titles = [box for text, box in labels
+                       if re.fullmatch(r'즐겨찾기[\u2228vV]?', text.replace(' ', ''))]
+    picker_closes = [box for text, box in labels if text.strip() in ('×', 'X', 'x', '✕')]
+    favorite_picker = False
+    if (previous in ('point:profile_album', 'wait:photo')
+            and len(favorite_titles) == len(picker_closes) == 1
+            and not any(text in ('프로필편집', '프로필사진설정', '배경편집', '확인', '완료') for text in texts)):
+        title, close = favorite_titles[0], picker_closes[0]
+        favorite_picker = (all(_valid_box(box) for box in (title, close))
+                           and 35 <= title[1] < title[3] <= 180
+                           and 35 <= close[1] < close[3] <= 180
+                           and 250 <= title[0] < title[2] <= 750
+                           and 0 <= close[0] < close[2] <= 250
+                           and close[2] < title[0]
+                           and abs((title[1] + title[3]) - (close[1] + close[3])) <= 60)
+    if favorite_picker:
+        _diagnose(reason='favorites_photo_picker', model_called=False)
+        result = waiting('wait:photo')
+        result['observed_step'] = 'wait:photo'
+        # Validate only an in-flight result; do not persist selection headers.
+        result['frame_anchors'] = [list(title), list(close)]
+        return result
     picker = '사진선택' in texts and ('최근항목' in texts or '앨범' in texts)
     if picker:
         _diagnose(reason="photo_picker")
