@@ -1,0 +1,7 @@
+# Direct dependencies from the checked local Python 3.11 environment
+# Not a full transitive lock or a cross-platform guarantee
+Pillow==12.3.0
+rapidocr==3.10.0
+onnxruntime==1.32.0
+numpy==2.4.6
+opencv-python-headless==5.1.0.95

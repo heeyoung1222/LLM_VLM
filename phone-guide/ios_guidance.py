@@ -137,7 +137,8 @@ def _analyze_ios(goal, previous, image):
                 return {'mode': 'point', 'box': list(album),
                         'text': '‘앨범에서 사진/동영상 선택’을 눌러주세요.',
                         'step': 'point:profile_album',
-                        'observed_step': 'point:profile_album'}
+                        'observed_step': 'point:profile_album',
+                        'frame_anchors': [list(title), list(album), list(cancels[0])]}
         _diagnose(reason='profile_photo_menu_ambiguous', model_called=False)
         return {'mode': 'wait', 'text': '프로필 사진 메뉴를 확인하고 있어요. 앨범 항목이 보이면 직접 선택해주세요.',
                 'step': previous if held else 'wait:profile_camera'}

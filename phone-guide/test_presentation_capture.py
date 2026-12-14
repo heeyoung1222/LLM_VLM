@@ -10,17 +10,37 @@ import test_iphone_relay as relay_tests
 settled = relay_tests.settled
 
 
-def screen(marker):
+def screen(marker, interior='white', control='white'):
     image = Image.new('RGB', (480, 1040), (110, 120, 130))
     d = ImageDraw.Draw(image)
-    d.rectangle((280, 70, 380, 110), fill='white')
+    d.rectangle((280, 70, 380, 110), fill=control)
     if marker:
-        d.rectangle((50, 620, 450, 920), fill='white', outline=(0, 220, 180), width=8)
+        d.rectangle((50, 620, 450, 920), fill=interior, outline=(0, 220, 180), width=8)
     data = io.BytesIO(); image.save(data, 'JPEG', quality=85)
     return base64.b64encode(data.getvalue()).decode('ascii')
 
 
 class PresentationCaptureStateTests(unittest.TestCase):
+    def test_pip_only_changes_do_not_discard_inflight_analysis_but_ui_changes_do(self):
+        entered, release = threading.Event(), threading.Event();calls=[]
+        def analyze(*args):
+            calls.append(args);entered.set()
+            if not release.wait(2): raise AssertionError('test release timed out')
+            return {'mode':'point','text':'next','box':[570,70,795,115],'step':'point:profile_album'}
+        state=RelayState(analyze)
+        state.set_goal('프사',allow_movement=False,presentation_capture=True)
+        state.submit(1,'프사',screen(True,interior='white'))
+        self.assertTrue(entered.wait(2));generation=state.generation
+        state.submit(2,'프사',screen(True,interior='black'))
+        self.assertEqual(state.generation,generation)
+        release.set();settled(state)
+        self.assertEqual(len(calls),1)
+        self.assertIsNotNone(state.candidate_box)
+        state.submit(3,'프사',screen(True,interior='black',control='black'))
+        settled(state)
+        self.assertGreater(state.generation,generation)
+        self.assertEqual(len(calls),2)
+
     def test_missing_marker_never_calls_analyzer_or_reuses_target(self):
         called = []
         state = RelayState(lambda *a: called.append(a))

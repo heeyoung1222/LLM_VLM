@@ -198,6 +198,10 @@ class RelayState:
                     self.guide_image = self.guide_anchors = self.guide_goal = None
                     self.command = self._command('clear', None, '작은 창의 초록 테두리가 화면 안에 모두 보이도록 두세요.')
                     return False
+                # A visible PiP changes its own pixels. Its masked contents
+                # must not create a new analysis generation on every frame.
+                # Raw frame_ref/sequence and capture freshness remain intact.
+                digest = hashlib.sha256(goal.encode() + b'\0' + clean.encode()).digest()
             if (goal == self.guide_goal and self.command['action'] in ('move', 'wait')
                     and anchors_match(self.guide_image, image, self.guide_anchors)):
                 self.digest = digest
@@ -317,7 +321,7 @@ class RelayState:
                     continue
                 now = self.clock()
                 if generation != self.generation:
-                    anchors = result.get('visual_anchors') if isinstance(result, dict) else None
+                    anchors = (result.get('visual_anchors') or result.get('frame_anchors')) if isinstance(result, dict) else None
                     if not anchors_match(image, self.latest_image, anchors):
                         self._remember_observed_step(result, now=now, started=started,
                                                      input_seen=input_seen, capture_session=capture_session)
