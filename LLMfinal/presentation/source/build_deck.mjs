@@ -32,12 +32,12 @@ function note(s,cues,sources=[]){s.speakerNotes.text=makeSpeakerNotesParagraphs(
 async function base(section,title,lead='',source=''){
  const s=p.slides.addCopy(originals[3]);const i=p.slides.items.length-1;
  const records=(await p.inspect({select:`$.slides[${i}].elements[*]`,include:['id','text','position']})).records;
- p.delete(records.filter(r=>r.position&&r.position.top>=115&&r.position.top<680).map(r=>r.id));
+ p.delete(records.filter(r=>r.position&&((r.position.top>=115&&r.position.top<680)||(r.position.top<115&&r.position.left>950&&r.position.height>80))).map(r=>r.id));
  for(const r of records){
   if(!r.text && r.position && r.position.top<0)p.resolve(r.id).position={...r.position,top:0};
-  if(r.text==='Introduction'){let a=p.resolve(r.id);a.text=sectionNames[section];a.text.style={typeface:H,fontSize:'19pt',bold:true,color:navy};}
+  if(r.position?.top<115&&(r.text==='Introduction'||sectionNames.includes(r.text))){let a=p.resolve(r.id);a.text=sectionNames[section];a.text.style={typeface:H,fontSize:'19pt',bold:true,color:navy};}
   if(r.text==='Ⅰ')p.resolve(r.id).text=numerals[section];
-  if(r.text==='3')p.resolve(r.id).text=String(i-originals.length+1);
+  if(r.position?.top>=680 && /^\d+$/.test(r.text||''))p.resolve(r.id).text=String(i-originals.length+1);
   if(r.text==='１')p.resolve(r.id).text=numerals[section];
  }
  text(s,title,65,130,1148,48,30,blue,true,'left','Title');
@@ -104,7 +104,7 @@ s=await base(3,'실기 관찰과 자동 검사는 서로 다른 범위를 확인
 table(s,[['구분','확인한 내용','해석 범위'],['현재 확인한 기기','iPhone 16 / iOS 27.2.1','과거 성공 시점의 동일 OS 여부는 미기록임'],['현재 확인한 앱','카카오톡 26.10.3 / Capture 0.12','다른 버전의 일반화는 미검증임'],['사용자 실기 확인','사진 선택과 확인 및 완료 저장 1회','단일 작업 기능 흐름 확인임'],['자동 검사','서버 회귀 146건과 평가 도구 4건','합성 입력과 모의 응답 및 HTTP 검사임'] ],280,326,[240,470,440],21);
 note(s,['현재 기기 버전은 iOS27.2.1 24B156이며 과거 성공 실기 시점 버전으로 소급하지 않음','CI 통과는 실제 과제150회 성공이나 VLM정확도를 뜻하지 않음'],['docs/EVALUATION.md','https://github.com/heeyoung1222/LLM_VLM/actions/runs/49263658094']);
 s=await base(3,'즐겨찾기 선택 화면의 누락 조건을 보강함','고정 제목과 닫기 표시의 상단 배치 및 앨범 진입 이력이 맞을 때만 선택 대기로 처리함');
-table(s,[['관찰한 문제','수정한 근거','수정 후 확인'],['사진 선택 제목 대신 즐겨찾기 표시','고정 제목과 좌측 닫기 표시의 정렬','좌표 없는 사진 선택 안내를 반환함'],['새 화면이 기존 규칙에서 누락','상단 위치와 고유성 및 이전 앨범 단계','새 회귀 검사 4건을 추가함'],['단계 전환 후 안내 재확인','개인 사진과 앨범명을 규칙에 사용하지 않음','사용자가 선택부터 저장까지 1회 확인함'] ],288,290,[350,430,370],22);
+table(s,[['관찰한 문제','수정한 근거','수정 후 확인'],['사진 선택 제목 대신 즐겨찾기 표시','고정 제목과 좌측 닫기 표시의 정렬','좌표 없는 사진 선택 안내를 반환함'],['새 화면이 기존 규칙에서 누락','상단 위치와 고유성 및 이전 앨범 단계','새 회귀 검사 4건을 추가함'],['단계 전환 후 안내 재확인','개인 사진과 앨범명을 규칙에 사용하지 않음','선택부터 저장까지 1회 확인함'] ],288,290,[350,430,370],22);
 text(s,'서버에 반영했으며 iPhone 앱을 다시 설치하지 않고 안내 변경을 확인함',75,617,1115,30,22,blue,true);
 note(s,['특정 고정 UI변형에 대한 보강이며 임의 앨범과 모든 사진 앱에 대한 일반화가 아님','사용자 기능 확인을 반복 성공률로 확대하지 않음'],['docs/EVALUATION.md','evaluation/results/device-observations.json']);
 s=await base(3,'검사 통과와 미측정 성능을 구분해 보고함','새 환경 CI는 재현 가능한 코드 검사를 확인하는 근거임');
@@ -135,5 +135,3 @@ p.delete(originals.map(s=>'sl/'+s.id));
 if(p.slides.items.length!==20)throw new Error('Slide count '+p.slides.items.length);
 await (await PresentationFile.exportPptx(p)).save(path.join(out,'build/candidate.pptx'));
 console.log('Created editable 20-slide candidate');
-
-

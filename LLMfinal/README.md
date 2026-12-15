@@ -127,11 +127,11 @@ python scripts/reproduce.py
 | 구분 | 내용 |
 | :--- | :--- |
 | 실제 확인 | iPhone 16 화면 수신, 홈 화면 PiP 유지, 프로필 변경 단계별 안내 |
-| 자동 검사 | 서버 146건 + 평가 도구 4건, GitHub 새 환경 통과 |
+| 자동 검사 | 서버 146건 + 평가 도구 4건 + 재현 도구 3건, GitHub Windows 새 환경 통과 |
 | 추가 실기 필요 | 주소 변경 후 무재설치 재연결, 다른 기기·네트워크 |
 | 미측정 | 성공률·평균 지연·OCR 정확도·VLM 기여도·고령 사용자 효과 |
 
-[GitHub 새 환경 자동 검사도 통과했습니다](https://github.com/heeyoung1222/LLM_VLM/actions/runs/49263658094). 자동 검사는 실제 과제 성공률과 다릅니다. [실험 문서](docs/EVALUATION.md)에서 구분했습니다. 자동 클릭·범용 iPhone 제어·상용 서비스 완성을 주장하지 않습니다.
+[GitHub 새 환경 자동 검사도 통과했습니다](https://github.com/heeyoung1222/LLM_VLM/actions/runs/49351164929). 자동 검사는 실제 과제 성공률과 다릅니다. [실험 문서](docs/EVALUATION.md)에서 구분했습니다. 자동 클릭·범용 iPhone 제어·상용 서비스 완성을 주장하지 않습니다.
 
 개인 식별 화면·토큰·설정 IPA는 저장소에서 제외하며, 실제 사용 자료는 개인정보가 없는 안내 문구 발췌만 포함합니다. 초기 Bluetooth 코드의 AGPL 라이선스는 [제3자 코드 안내](THIRD_PARTY_NOTICES.md)를 확인하세요. 저장소 전체에 임의의 단일 라이선스를 부여하지 않았습니다.
 

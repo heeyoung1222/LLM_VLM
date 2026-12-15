@@ -67,7 +67,7 @@ python scripts/evaluate_ios.py --dataset evaluation/synthetic/cases.json --condi
 
 ## 새로운 모델 비교 실행
 
-저장된 원본 결과를 덮어쓰지 않도록 새 출력 경로를 지정함  
+저장된 원본 결과를 덮어쓰지 않도록 새 출력 경로를 지정함<br>
 아래 명령은 `LLMfinal`에서 Ollama와 `qwen3.5:2b`를 준비한 뒤 실행함
 
 ```powershell
@@ -76,5 +76,5 @@ python scripts/probe_icon_swap.py --phase 1 --output runs/new-icon-swap.json
 python scripts/probe_camera_calibration.py --phase 1 --output runs/new-camera-calibration.json
 ```
 
-기존 `runs` 파일과 겹치면 다른 이름을 사용함  
+기존 `runs` 파일과 겹치면 다른 이름을 사용함<br>
 최초 아이콘 시험과 별도 카메라 판별 조건은 서로 다른 실험이며 합쳐 성능으로 계산하지 않음

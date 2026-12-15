@@ -1,0 +1,28 @@
+{
+  "checked_on": "2026-12-15",
+  "tested_commit": "827189d3700284c3191a174f61ed9936b678893d",
+  "required_folder": "LLMfinal",
+  "python": {
+    "run_id": 49351164929,
+    "conclusion": "success",
+    "url": "https://github.com/heeyoung1222/LLM_VLM/actions/runs/49351164929",
+    "core_tests": 146,
+    "evaluation_tests": 4,
+    "reproduction_tool_tests": 3
+  },
+  "ios": {
+    "run_id": 49351165189,
+    "conclusion": "success",
+    "url": "https://github.com/heeyoung1222/LLM_VLM/actions/runs/49351165189",
+    "scope": [
+      "capture compilation",
+      "legacy pointer bridge compilation",
+      "iOS simulator tests",
+      "Swift contract tests"
+    ]
+  },
+  "limits": [
+    "Remote checks do not establish real-device task success rate or VLM efficacy",
+    "Post-check changes are submission documentation and presentation only"
+  ]
+}

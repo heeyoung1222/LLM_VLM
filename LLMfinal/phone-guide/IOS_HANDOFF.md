@@ -319,3 +319,13 @@ Capture 0.4 후보 소스를 준비했다: 기존 ReplayKit extension과 동일 
 사용자 요청: 텍스트 안내가 나오면 상단의 후보없음 경고를 함께 표시하지 않고 현재 행동 하나만 안내. AGENTS.md에 영속 기록. Python 문구의 camera/저장 대안 동시나열 제거, camera는카메라만·picker이력후editor는원하는사진이면완료저장만. 미관측선택성공추정없음. 관련26검사통과, 독립QA승인. backend 세션14465 반영, 기존20241relay터널유지.
 Swift feed는 후보없음 경고제거, trim한caption만 넓은영역에표시하고 empty는중립대기. 후보있으면기존확대영역유지. stale/연결실패clear 불변. 앱0.9(9), commit d3a58df, CI46025096501 success(기존native/Swift검사포함). unsigned/configured ZIP/version/source인증/외부다운로드바이트검사통과. iPhone실제업데이트/표시검증은아직안됨. 새설치가필요한이유는기존앱에박힌경고문구변경이기때문임.
 개인파일포인터 build/current09-private-path.txt, private live-run-state.json에다운로드와해시. 개인데이터repo업로드없음. 다운로드세션34775(8784), 기존20242터널, 60분링크. 다음사용자는iPhone16에서0.9를기존앱업데이트로설치(확장유지),방송/PiP재시작후프로필편집에서카메라안내한문장+상단경고없음확인. 기본색상카드/60초시험반복불필요. 설치전기존화면방송/작은창종료필요. 동작검증전실기성공으로보고하지않는다.
+
+## 2026-12-15 최종 제출 구조 검증
+
+- 정확한 `LLMfinal` 폴더에 앱·서버 코드, 공개 데이터·정답·실험 결과, 문서, 업데이트 발표자료 PPTX·PDF 및 제작 소스를 포함함
+- 제출 파일만 별도 복사한 환경에서 코어 146건·평가 4건·재현 도구 3건 통과함
+- 별도 합성 OCR/규칙 재실행 6/6 기대 출력 일치, 3개는 올바른 판단 보류이며 실제 기기 성공률이 아님
+- GitHub Windows 자동 검사 49351164929 및 macOS iOS 빌드·시뮬레이터 검사 49351165189 성공 확인함
+- 자세한 실행 범위는 `../REPRODUCE.md`, 최종 확인은 `../docs/SUBMISSION_CHECK.md` 참조
+- 제출 폴더: https://github.com/heeyoung1222/LLM_VLM/tree/codex/iphone-prototypes/LLMfinal
+- 비공개 저장소의 교수님 열람 권한은 별도 확인이 필요함
