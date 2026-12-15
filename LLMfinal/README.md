@@ -15,13 +15,13 @@
 | 코드 | [phone-guide/](phone-guide/) · [scripts/](scripts/) |
 | 데이터·정답·실험 결과 | [데이터 안내](DATA.md) · [evaluation/](evaluation/) |
 | 재현 방법 | [REPRODUCE.md](REPRODUCE.md) |
-| 업데이트 발표자료 | [presentation/](presentation/)의 PPTX·PDF·제작 소스 |
+| 실제 발표자료 | [presentation/](presentation/)의 사용자 제공 PPTX·PDF |
 
 ## 실제 안내 장면
 
 ![앨범 선택·사진 확인·프로필 저장의 실제 PiP 안내](docs/assets/actual-guidance-sequence.png)
 
-사용자 제공 실기 캡처에서 **작은 창의 안내 문구를 그대로 발췌**했습니다. 개인 사진·이름·앨범이 있는 전체 화면은 게시하지 않았습니다. 각 단계의 문구를 새로 그린 목업이 아닙니다. [장면별 설명과 원본 발췌](docs/DEMO.md)
+사용자 제공 실기 캡처에서 **작은 창의 안내 문구를 그대로 발췌**했습니다. 이 도식에는 개인 사진·이름·앨범이 있는 전체 화면을 포함하지 않았습니다. 각 단계의 문구를 새로 그린 목업이 아닙니다. [장면별 설명과 원본 발췌](docs/DEMO.md)
 
 ## 프로젝트 요약
 
@@ -133,6 +133,6 @@ python scripts/reproduce.py
 
 [GitHub 새 환경 자동 검사도 통과했습니다](https://github.com/heeyoung1222/LLM_VLM/actions/runs/49351164929). 자동 검사는 실제 과제 성공률과 다릅니다. [실험 문서](docs/EVALUATION.md)에서 구분했습니다. 자동 클릭·범용 iPhone 제어·상용 서비스 완성을 주장하지 않습니다.
 
-개인 식별 화면·토큰·설정 IPA는 저장소에서 제외하며, 실제 사용 자료는 개인정보가 없는 안내 문구 발췌만 포함합니다. 초기 Bluetooth 코드의 AGPL 라이선스는 [제3자 코드 안내](THIRD_PARTY_NOTICES.md)를 확인하세요. 저장소 전체에 임의의 단일 라이선스를 부여하지 않았습니다.
+평가 데이터에는 개인정보 없는 안내 문구 발췌를 사용하며, 토큰·설정 IPA는 제외합니다. 발표자료는 사용자가 지정한 실제 발표 원본으로 별도 보관하며, 포함된 화면·사진은 원본 그대로입니다. 초기 Bluetooth 코드의 AGPL 라이선스는 [제3자 코드 안내](THIRD_PARTY_NOTICES.md)를 확인하세요. 저장소 전체에 임의의 단일 라이선스를 부여하지 않았습니다.
 
 **작성:** 정희영 · **제출 정리:** 2026-12-15
